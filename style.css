@@ -4332,3 +4332,23 @@ textarea.add-input { resize: none; }
 .meal-meta { flex-wrap: wrap; row-gap: 0.2rem; }
 .meal-meta > span:first-child { flex: 1 1 auto; overflow: visible; }
 .meal-hearts { margin-left: auto; }
+
+/* 명똑똑 stroll (v458): walks out of the right side of its box, back in from the left, stepping all the way */
+.couple-pet.pet-walk { overflow: hidden; } /* steps out of its own box, not over the text */
+.couple-pet.pet-walk img { animation: pet-walk 4.2s linear 1 !important; }
+@keyframes pet-walk {
+    0% { transform: translateX(0); opacity: 1; }
+    38% { transform: translateX(105%); opacity: 0.6; }
+    39% { transform: translateX(-105%); opacity: 0.6; }
+    50% { transform: translateX(-75%); opacity: 1; }
+    100% { transform: translateX(0); opacity: 1; }
+}
+/* growing up (v458): a glowing white silhouette that flickers between the old and new shape */
+.couple-pet.pet-evolve img {
+    filter: brightness(0) invert(1) sepia(0.6) saturate(4) drop-shadow(0 0 5px #ffd84d) drop-shadow(0 0 12px #ffb84d);
+    animation: pet-evolve 0.5s ease-in-out infinite alternate !important;
+}
+@keyframes pet-evolve {
+    from { transform: scale(0.96); }
+    to { transform: scale(1.06); }
+}

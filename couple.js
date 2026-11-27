@@ -586,6 +586,7 @@ function couplePetState() {
 // from baby up has an eyes-closed frame, used for blinking and for sleeping.
 function coupleSprite(stage, state, blink) {
     if (stage === 0) return `${COUPLE_CHAR_BASE}stage-0.webp`;
+    if (state === "sleepy" && coupleHasMotion("sleep", stage)) return coupleMotionFrame("sleep", stage, 0);
     if (stage === 4) {
         if (state === "sleepy") return `${COUPLE_CHAR_BASE}face-sleepy.webp`;
         if (state === "happy" || state === "love" || state === "bloom") return `${COUPLE_CHAR_BASE}face-happy.webp`;
@@ -642,7 +643,8 @@ function coupleSpawn(fx, chars, count, cls) {
 // One-shot reactions on top of the base state: jump (partner arrived), love (heart received / tap),
 // bloom (anniversary / level-up), squish (tap).
 const COUPLE_ONESHOT_CLASSES = ["pet-jump", "pet-love", "pet-bloom-burst", "pet-squish",
-    "pet-dance", "dance-sway", "dance-bounce", "dance-spin", "dance-wiggle", "dance-party", "dance-frames", "pet-wave"];
+    "pet-dance", "dance-sway", "dance-bounce", "dance-spin", "dance-wiggle", "dance-party", "dance-frames", "pet-wave",
+    "pet-walk", "pet-evolve"];
 let coupleOneShotTimer = null;
 
 // Drawn motions: images/character/<motion>-<stage>-<i>.webp, played as a flip-book in `seq` order.
@@ -657,6 +659,10 @@ const COUPLE_MOTIONS = {
     wave: { stages: [1, 2, 3, 4, 5], frames: 4, seq: [0, 1, 0, 1, 0, 1, 2, 2, 3, 3], ms: 240 },
     // hug a heart, squeeze it, blow a kiss (v457)
     love: { stages: [1, 2, 3, 4, 5], frames: 3, seq: [0, 1, 0, 1, 2, 2, 2], ms: 260 },
+    // asleep: 0 slumped, 1 head drooped with a drool bubble; looped slowly by coupleSleepLoop (v458)
+    sleep: { stages: [1, 2, 3, 4, 5], frames: 2, seq: [0, 1], ms: 1700 },
+    // side-view walk cycle facing right; the CSS moves it off the right edge and back in from the left (v458)
+    walk: { stages: [1, 2, 3, 4, 5], frames: 4, seq: [0, 1, 2, 3], ms: 170 },
 };
 let coupleDanceFrameTimer = null;
 const coupleMotionWarm = new Set();
@@ -708,6 +714,32 @@ function coupleAnimate(kind, opts = {}) {
         if (coupleHasMotion("love", stage)) ms = Math.max(ms, couplePlayFrames(img, "love", stage) + 200);
         else if (stage === 4) img.src = coupleSprite(4, "love");
         coupleSpawn(fx, ["💗", "💕", "💖"], 7, "fx-float");
+    } else if (kind === "walk" && coupleHasMotion("walk", stage)) {
+        // A stroll: out to the right, back in from the left (style.css pet-walk), stepping all the way.
+        wrap.classList.add("pet-walk");
+        ms = 4200;
+        couplePlayFrames(img, "walk", stage, Math.ceil(ms / (COUPLE_MOTIONS.walk.seq.length * COUPLE_MOTIONS.walk.ms)));
+    } else if (kind === "evolve") {
+        // Growing up: a glowing white silhouette flickers between the old and the new shape, faster and
+        // faster, then the new stage appears in a burst. Uses the stage sprites only (no extra art).
+        const from = Math.max(0, Math.min(stage - 1, Number(opts.from ?? stage - 1)));
+        const oldSrc = coupleSprite(from, "idle", false), newSrc = coupleSprite(stage, "idle", false);
+        wrap.classList.add("pet-evolve");
+        img.src = oldSrc;
+        const gaps = [420, 360, 300, 240, 190, 150, 120, 100, 90, 80, 80];
+        let t = 500;
+        gaps.forEach((g, i) => { t += g; setTimeout(() => { if (img.isConnected) img.src = i % 2 ? oldSrc : newSrc; }, t); });
+        t += 120;
+        setTimeout(() => {
+            if (!img.isConnected) return;
+            img.src = newSrc;
+            wrap.classList.remove("pet-evolve");
+            void wrap.offsetWidth;
+            wrap.classList.add("pet-bloom-burst");
+            coupleSpawn(fx, ["✨", "🌸", "⭐", "✨", "💚"], 10, "fx-sparkle");
+        }, t);
+        coupleSpawn(fx, ["✨", "⭐"], 4, "fx-sparkle");
+        ms = t + 1400;
     } else if (kind === "bloom") {
         wrap.classList.add("pet-bloom-burst");
         coupleSpawn(fx, ["✨", "🌸", "⭐", "✨"], 8, "fx-sparkle");
@@ -740,6 +772,22 @@ function coupleAnimate(kind, opts = {}) {
     }, ms);
 }
 
+// ── Sleeping: breathe slowly between the two sleep poses while the state is sleepy ────────────────────
+let coupleSleepTimer = null;
+function coupleSleepLoop() {
+    clearInterval(coupleSleepTimer);
+    const { wrap } = couplePetEls();
+    const stage = Number(wrap && wrap.dataset.stage);
+    if (!wrap || wrap.dataset.state !== "sleepy" || !coupleHasMotion("sleep", stage)) return;
+    let k = 0;
+    coupleSleepTimer = setInterval(() => {
+        const { wrap: w, img } = couplePetEls();
+        if (!w || !img || w.dataset.state !== "sleepy") { clearInterval(coupleSleepTimer); return; }
+        if (Date.now() < coupleOneShotUntil) return; // a reaction is playing; it restores the sprite itself
+        img.src = coupleMotionFrame("sleep", stage, COUPLE_MOTIONS.sleep.seq[++k % COUPLE_MOTIONS.sleep.seq.length]);
+    }, COUPLE_MOTIONS.sleep.ms);
+}
+
 // ── Dancing now and then ─────────────────────────────────────────────────────────────────────────
 // Every 3–5 minutes while the card is on screen (2–3 when the partner is online too, or on a happy day,
 // both answered). Never while sleepy. Once per day per device it does a party dance the first time the
@@ -763,7 +811,12 @@ function coupleScheduleDance() {
     const wait = party ? 120000 + Math.random() * 60000 : 180000 + Math.random() * 120000;
     coupleDanceTimer = setTimeout(() => {
         coupleDanceTimer = null;
-        if (coupleCanDance()) coupleAnimate("dance", { party: coupleDanceIsParty() });
+        if (coupleCanDance()) {
+            const { wrap } = couplePetEls();
+            // About one time in three, from baby up, it goes for a little walk instead (v458).
+            if (wrap && coupleHasMotion("walk", Number(wrap.dataset.stage)) && Math.random() < 0.35) coupleAnimate("walk");
+            else coupleAnimate("dance", { party: coupleDanceIsParty() });
+        }
         coupleScheduleDance();
     }, wait);
 }
@@ -1174,7 +1227,7 @@ function coupleCheckLevelUp(stageBefore) {
     if (stage > seen) {
         const msg = stage === 1 ? `🐣 ${couplePetName()}가 알에서 깨어났어요!` : `🌱 ${couplePetName()}가 '${COUPLE_STAGES[stage].name}'(으)로 자랐어요!`;
         showToast(msg, "success");
-        setTimeout(() => coupleAnimate("bloom"), 300);
+        setTimeout(() => coupleAnimate("evolve", { from: seen }), 300);
     }
 }
 
@@ -1489,6 +1542,7 @@ function coupleRender() {
         </div>`;
     coupleScheduleBlink();
     coupleScheduleDance();
+    coupleSleepLoop();
     coupleWarmMotions(coupleStageFor(couplePoints()));
     coupleMaybeHappyDance();
     coupleMaybeGreet();

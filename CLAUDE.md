@@ -275,6 +275,10 @@ layout; the rules that matter:
   wave hello (v423) plays when the partner comes online and once a day when the card opens (`coupleMaybeGreet`).
   The heart reaction (v457, `love-<stage>-0..2`: hug, squeeze, blown kiss) plays on a sent or received heart; the egg keeps
   the CSS wobble and stage 4 without art would fall back to its `face-happy` sprite.
+  v458: while sleepy the sprite is `sleep-<stage>-0` and `coupleSleepLoop()` breathes between the two sleep poses;
+  about one dance-timer tick in three is a stroll instead (`walk-<stage>-0..3`, side view, `.pet-walk` clips to the
+  pet's own box); a level-up plays `evolve` (a glowing silhouette flickering between the old and new stage sprites,
+  no extra art) instead of `bloom`.
 - Character art is ChatGPT-generated (an original design, deliberately not a copy of any game
   character), cut into transparent WebP sprites in `images/character/` by
   `design/character-src/cut.py` (sources alongside). Only the adult stage has expression variants;
