@@ -655,6 +655,8 @@ let coupleOneShotTimer = null;
 const COUPLE_MOTIONS = {
     dance: { stages: [1, 2, 3, 4, 5], frames: 4, seq: [0, 1, 2, 1, 0, 1, 2, 3], ms: 230 },
     wave: { stages: [1, 2, 3, 4, 5], frames: 4, seq: [0, 1, 0, 1, 0, 1, 2, 2, 3, 3], ms: 240 },
+    // hug a heart, squeeze it, blow a kiss (v457)
+    love: { stages: [1, 2, 3, 4, 5], frames: 3, seq: [0, 1, 0, 1, 2, 2, 2], ms: 260 },
 };
 let coupleDanceFrameTimer = null;
 const coupleMotionWarm = new Set();
@@ -703,7 +705,8 @@ function coupleAnimate(kind, opts = {}) {
         coupleSpawn(fx, ["👋", "✨", "💚"], 3, "fx-pop");
     } else if (kind === "love") {
         wrap.classList.add("pet-love");
-        if (stage === 4) img.src = coupleSprite(4, "love");
+        if (coupleHasMotion("love", stage)) ms = Math.max(ms, couplePlayFrames(img, "love", stage) + 200);
+        else if (stage === 4) img.src = coupleSprite(4, "love");
         coupleSpawn(fx, ["💗", "💕", "💖"], 7, "fx-float");
     } else if (kind === "bloom") {
         wrap.classList.add("pet-bloom-burst");

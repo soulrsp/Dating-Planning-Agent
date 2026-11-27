@@ -273,6 +273,8 @@ layout; the rules that matter:
   and the full setup for another PC are in [`design/ai-pipeline/`](design/ai-pipeline/README.md))
   and are cut by `design/character-src/cut_pose.py` (sources kept in `design/character-src/poses/`). The
   wave hello (v423) plays when the partner comes online and once a day when the card opens (`coupleMaybeGreet`).
+  The heart reaction (v457, `love-<stage>-0..2`: hug, squeeze, blown kiss) plays on a sent or received heart; the egg keeps
+  the CSS wobble and stage 4 without art would fall back to its `face-happy` sprite.
 - Character art is ChatGPT-generated (an original design, deliberately not a copy of any game
   character), cut into transparent WebP sprites in `images/character/` by
   `design/character-src/cut.py` (sources alongside). Only the adult stage has expression variants;
