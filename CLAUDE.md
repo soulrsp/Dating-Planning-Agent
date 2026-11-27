@@ -246,6 +246,13 @@ layout; the rules that matter:
 - **Points, stage and streak are derived, never stored**, from the `daily` history plus visits and
   꾸민 사진 dated after `couple/pet.bornAt`. Don't add a stored counter: both phones must compute the
   same value.
+- Stage thresholds (v460): 알 0 · 아기 5 · 어린이 20 · 청소년 60 · 어른 250 · 전설 800, sized for ~5 points a day
+  (전설 about five months in). Only ever raise a threshold nobody has reached yet; lowering one is fine.
+- **명똑똑에게 한마디 (v460)**: the 💬 말 걸기 button opens the shared comment sheet; Gemini replies in the
+  character's voice (`callGeminiRaw(..., { lite: true })` tries the -lite models first and doesn't touch the
+  planner's remembered model; stock lines on no key / error / 20s). Saved as `daily/{date}/talk/{A|B}` =
+  {t, r, at} (the day's latest), +1 point a day if either talked, shown to the partner once as a bubble when
+  they open the card (`couple.pendingTalk`), and listed in 지난 질문.
 - The day's question index comes from a seeded shuffle of `COUPLE_QUESTIONS` (same on both phones);
   `daily/{date}/qi` overrides it only when someone swapped the question before anyone answered.
   Every question is answered by tapping a choice (`"질문|보기1|보기2…"`, or `"A vs B?"` for a balance

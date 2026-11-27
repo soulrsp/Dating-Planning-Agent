@@ -2492,7 +2492,9 @@ async function getAvailableGeminiModels() {
 // Core robust Gemini API Caller with automatic model fallback.
 // extraParts: optional extra request parts placed before the prompt, e.g. images as
 // { inlineData: { mimeType, data } } (the flash models all accept images).
-async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = true, extraParts = []) {
+// opts.lite: try the -lite models first. For tiny one-line answers (명똑똑's replies) where a few seconds
+// matter more than depth; the full flash models stay behind them as fallbacks.
+async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = true, extraParts = [], opts = {}) {
     if (!geminiApiKey) throw new Error("Gemini API Key가 등록되지 않았습니다.");
 
     let lastError = null;
@@ -2500,7 +2502,8 @@ async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = tr
     const discovered = await getAvailableGeminiModels();
     let lastOk = "";
     try { lastOk = localStorage.getItem(GEMINI_LAST_OK_KEY) || ""; } catch (_) { }
-    const candidateModels = [...new Set([...(lastOk ? [lastOk] : []), ...discovered, ...GEMINI_CANDIDATE_MODELS])];
+    let candidateModels = [...new Set([...(lastOk ? [lastOk] : []), ...discovered, ...GEMINI_CANDIDATE_MODELS])];
+    if (opts.lite) candidateModels = [...candidateModels.filter(m => /lite/.test(m)), ...candidateModels.filter(m => !/lite/.test(m))];
 
     for (const modelName of candidateModels) {
         try {
@@ -2566,7 +2569,7 @@ async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = tr
             const data = await response.json();
             const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
             if (!text) throw new Error("AI 응답 데이터가 비어있습니다.");
-            try { localStorage.setItem(GEMINI_LAST_OK_KEY, modelName); } catch (_) { }
+            if (!opts.lite) { try { localStorage.setItem(GEMINI_LAST_OK_KEY, modelName); } catch (_) { } } // a lite pick must not steer the planner
             return text;
         } catch (err) {
             lastError = err;

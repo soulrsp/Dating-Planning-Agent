@@ -45,7 +45,9 @@ const COUPLE_CHAR_BASE = "images/character/";
 // first of the day still animate but add nothing.
 const COUPLE_STAGES = [
     { min: 0, name: "알" }, { min: 5, name: "아기" }, { min: 20, name: "어린이" },
-    { min: 50, name: "청소년" }, { min: 100, name: "어른" }, { min: 200, name: "전설" }
+    // v460: raised from 50/100/200, which a daily-active couple reached in under two months. At ~5 pts/day
+    // these take 청소년 days, 어른 ~6 weeks, 전설 ~5 months. Raising only ever delays a stage not yet reached.
+    { min: 60, name: "청소년" }, { min: 250, name: "어른" }, { min: 800, name: "전설" }
 ];
 
 // 250 questions, every one answered with a tap. "질문|보기1|보기2|…" lists the choices; an
@@ -401,7 +403,7 @@ window.coupleStartSync = async function() {
     if (!syncRoomId) return;
     if (couple.loadedRoom !== syncRoomId) {
         couple.loadedRoom = syncRoomId;
-        Object.assign(couple, { me: null, openState: undefined, members: {}, pet: {}, presence: {}, hearts: {}, versions: {}, badges: {}, placeStats: null, metaLoaded: false, historyLoaded: false, partnerWasOnline: false });
+        Object.assign(couple, { me: null, openState: undefined, members: {}, pet: {}, presence: {}, hearts: {}, versions: {}, badges: {}, placeStats: null, metaLoaded: false, historyLoaded: false, partnerWasOnline: false, pendingTalk: null });
         coupleLoadCache();
     }
     coupleRender();
@@ -452,11 +454,14 @@ function coupleNotifyPartnerNews(quiet = false) {
     const checks = [
         ["mood", today.mood && today.mood[other], m => `${name}가 오늘의 기분을 남겼어요 ${m.e || "💌"}`],
         ["answer", today.answer && today.answer[other], () => coupleMyAnswer() ? `${name}가 오늘의 질문에 답했어요! 💬` : `${name}가 오늘의 질문에 답했어요. 나도 답하면 볼 수 있어요 🔒`],
-        ["heart", couple.hearts[other], () => `${name}가 하트를 보냈어요 💗`]
+        ["heart", couple.hearts[other], () => `${name}가 하트를 보냈어요 💗`],
+        ["talk", today.talk && today.talk[other], () => `${name}가 ${couplePetName()}에게 말을 걸었어요 💬`]
     ];
     for (const [kind, item, msg] of checks) {
         if (!item || !item.at || item.at <= coupleGetSeen(kind)) continue;
         coupleSetSeen(kind, item.at);
+        // Even on the quiet start-up pass, keep the partner's words to show once the card is open.
+        if (kind === "talk") couple.pendingTalk = Object.assign({ who: other }, item);
         if (quiet) continue;
         showToast(msg(item), "info");
         if (kind === "heart") coupleAnimate("love");
@@ -528,7 +533,9 @@ function coupleRegionOf(addr) {
 function coupleDayStats(day) {
     const n = couple.daily[day] || {};
     const ans = n.answer || {}, mood = n.mood || {}, heart = n.heart || {};
-    return { both: !!(ans.A && ans.B), one: !!(ans.A || ans.B), moods: !!(mood.A && mood.B), hearts: (heart.A ? 1 : 0) + (heart.B ? 1 : 0) };
+    const talk = n.talk || {};
+    return { both: !!(ans.A && ans.B), one: !!(ans.A || ans.B), moods: !!(mood.A && mood.B), hearts: (heart.A ? 1 : 0) + (heart.B ? 1 : 0),
+        talked: !!(talk.A || talk.B) };
 }
 
 function couplePoints() {
@@ -540,6 +547,7 @@ function couplePoints() {
         pts += s.both ? 3 : s.one ? 1 : 0;
         if (s.moods) pts += 1;
         pts += s.hearts;
+        if (s.talked) pts += 1; // 명똑똑에게 한마디 (v460): +1 a day, whoever talked
     }
     return pts;
 }
@@ -1085,16 +1093,19 @@ function coupleQuestionHtml() {
 
 // Past questions (newest first). The partner's answer shows only where I answered too.
 window.coupleOpenArchive = function() {
-    const days = Object.keys(couple.daily).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && couple.daily[d].answer).sort().reverse();
+    const days = Object.keys(couple.daily).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && (couple.daily[d].answer || couple.daily[d].talk)).sort().reverse();
     const other = coupleOther(couple.me);
     const items = days.map(d => {
         const a = couple.daily[d].answer || {};
         const mine = a[couple.me], theirs = a[other];
+        const talk = couple.daily[d].talk || {};
+        const talks = [couple.me, other].filter(w => talk[w] && talk[w].t).map(w => `<div class="couple-arch-talk">💬 <b>${escapeHtml(w === couple.me ? "나" : coupleName(w))}</b> ${escapeHtml(talk[w].t)}${talk[w].r ? `<span>${escapeHtml(couplePetName())}: ${escapeHtml(talk[w].r)}</span>` : ""}</div>`).join("");
         return `<div class="couple-arch-item">
             <div class="couple-arch-date">${d.replace(/-/g, ".")}</div>
-            <div class="couple-q-text">${escapeHtml(coupleQuestionOn(d))}</div>
+            ${couple.daily[d].answer ? `<div class="couple-q-text">${escapeHtml(coupleQuestionOn(d))}</div>
             <div class="couple-ans is-me"><b>나</b><span>${mine ? escapeHtml(mine.t) : "<i>답하지 않았어요</i>"}</span></div>
-            <div class="couple-ans"><b>${escapeHtml(coupleName(other))}</b><span>${theirs ? (mine ? escapeHtml(theirs.t) : "🔒 내가 답한 날만 볼 수 있어요") : "<i>답하지 않았어요</i>"}</span></div>
+            <div class="couple-ans"><b>${escapeHtml(coupleName(other))}</b><span>${theirs ? (mine ? escapeHtml(theirs.t) : "🔒 내가 답한 날만 볼 수 있어요") : "<i>답하지 않았어요</i>"}</span></div>` : ""}
+            ${talks}
         </div>`;
     }).join("") || `<div class="couple-who-hint">아직 답한 질문이 없어요. 오늘의 질문부터 시작해 보세요!</div>`;
     const body = document.getElementById("couple-archive-body");
@@ -1231,6 +1242,95 @@ function coupleCheckLevelUp(stageBefore) {
     }
 }
 
+// ── 명똑똑에게 한마디 (v460) ──────────────────────────────────────────────────────────────────────
+// Either partner says something to the character through the shared comment sheet; Gemini answers in
+// the character's voice (a stock line when there's no key or the call fails). Stored in each person's
+// own leaf, daily/{day}/talk/{A|B} = {t, r, at}: the day's latest words and reply. The partner sees it
+// once, as a bubble when they next open the card. +1 point a day if either of them talked (derived).
+const COUPLE_TALK_FALLBACK = ["고마워! 나도 좋아 💚", "헤헤, 그 말 들으니까 힘이 나 🌱", "응응! 오늘도 같이 있어서 좋아 ✨",
+    "우와, 기억해 둘게 💚", "나도 둘이 제일 좋아 💕", "꼭 안아 줄게 🤗"];
+let coupleTalkBubbleTimer = null;
+function coupleShowTalkBubble(html, ms = 4500) {
+    const row = document.querySelector("#couple-card .couple-pet-row");
+    if (!row) return;
+    row.querySelector(".couple-talk-bubble")?.remove();
+    const b = document.createElement("div");
+    b.className = "couple-talk-bubble";
+    b.innerHTML = html;
+    row.appendChild(b);
+    clearTimeout(coupleTalkBubbleTimer);
+    coupleTalkBubbleTimer = setTimeout(() => { b.classList.add("is-out"); setTimeout(() => b.remove(), 400); }, ms);
+}
+async function coupleTalkReply(text) {
+    const fallback = COUPLE_TALK_FALLBACK[Math.floor(Math.random() * COUPLE_TALK_FALLBACK.length)];
+    if (typeof callGeminiRaw !== "function" || typeof geminiApiKey === "undefined" || !geminiApiKey) return fallback;
+    const stage = COUPLE_STAGES[coupleStageFor(couplePoints())].name;
+    const system = `너는 커플이 함께 키우는 귀여운 새싹 캐릭터 '${couplePetName()}'야. 지금 '${stage}' 단계야. `
+        + `두 사람(${coupleName("A")}, ${coupleName("B")})을 아주 좋아해. 상대가 한 말에 맞춰 다정한 반말로 한 문장만 대답해. `
+        + `40자 이내, 이모지는 하나까지. 설명이나 따옴표 없이 대답만 써.`;
+    try {
+        const out = await Promise.race([
+            callGeminiRaw(`${coupleName(couple.me)}: ${text}`, system, false, [], { lite: true }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))
+        ]);
+        const line = String(out || "").split("\n").map(l => l.trim()).filter(Boolean)[0] || "";
+        const clean = line.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+        return clean ? Array.from(clean).slice(0, 60).join("") : fallback;
+    } catch (e) {
+        console.warn("[Couple] talk reply fell back:", e);
+        return fallback;
+    }
+}
+window.coupleOpenTalk = function() {
+    if (!couple.me || typeof openCommentSheet !== "function") return;
+    const stage = coupleStageFor(couplePoints());
+    openCommentSheet({
+        title: `${couplePetName()}에게 한마디`,
+        meta: `${COUPLE_STAGES[stage].name} · 하루 한 번 +1점`,
+        label: `💬 ${coupleName(couple.me)}의 한마디`,
+        thumb: coupleSprite(stage, "idle", false),
+        tint: "#EAF3DE",
+        value: "",
+        front: ["💚", "🌱", "✨", "💕", "🤗"],
+        onSave: async val => {
+            if (!val) return;
+            const text = Array.from(val).slice(0, 80).join("");
+            const day = coupleYmd();
+            const before = couplePoints();
+            coupleShowTalkBubble(`<span class="couple-talk-said">${escapeHtml(text)}</span><span class="couple-talk-dots">생각하는 중…</span>`, 20000);
+            const reply = await coupleTalkReply(text);
+            const value = { t: text, r: reply, at: Date.now() };
+            let saved = true;
+            try {
+                await couplePutJson(`daily/${day}/talk/${couple.me}`, value);
+            } catch (e) {
+                saved = false;
+                showToast("한마디를 저장하지 못했어요. 인터넷 연결을 확인해 주세요.", "danger");
+            }
+            if (saved) {
+                couple.daily[day] = couple.daily[day] || {};
+                couple.daily[day].talk = Object.assign({}, couple.daily[day].talk, { [couple.me]: value });
+                coupleSaveCache();
+                if (couplePoints() > before) coupleAfterPoints(before);
+            }
+            // coupleAfterPoints re-renders the card, so the bubble goes on after it.
+            coupleShowTalkBubble(`<span class="couple-talk-said">${escapeHtml(text)}</span>${escapeHtml(reply)}`, 5500);
+            coupleAnimate("love");
+        }
+    });
+};
+// The partner's words, once, the next time this phone shows the open card.
+function coupleMaybeShowPartnerTalk() {
+    const t = couple.pendingTalk;
+    const card = document.getElementById("couple-card");
+    if (!t || !card || card.classList.contains("hidden") || document.visibilityState !== "visible") return;
+    couple.pendingTalk = null;
+    setTimeout(() => {
+        coupleShowTalkBubble(`<span class="couple-talk-said"><b>${escapeHtml(coupleName(t.who))}</b> ${escapeHtml(t.t || "")}</span>${t.r ? escapeHtml(t.r) : ""}`, 6500);
+        if (Date.now() > coupleOneShotUntil) coupleAnimate("wave");
+    }, 700);
+}
+
 // ── Mood ─────────────────────────────────────────────────────────────────────────────────────────
 window.coupleOpenMoodPicker = function() {
     const mine = coupleTodayMood(couple.me);
@@ -1337,7 +1437,7 @@ function couplePetHtml() {
             <img id="couple-pet-img" src="${coupleSprite(stage, state, false)}" alt="" draggable="false">
         </div>
         <div class="couple-pet-info">
-            <button type="button" class="couple-pet-name" onclick="coupleRenamePet()" title="이름 바꾸기">${escapeHtml(couplePetName())} <span>✏️</span></button>
+            <div class="couple-pet-name-row"><button type="button" class="couple-pet-name" onclick="coupleRenamePet()" title="이름 바꾸기">${escapeHtml(couplePetName())} <span>✏️</span></button>${couple.me ? `<button type="button" class="couple-talk-btn" onclick="coupleOpenTalk()">💬 말 걸기</button>` : ""}</div>
             <div class="couple-pet-stage">${COUPLE_STAGES[stage].name}${next ? ` · 다음 '${next.name}'까지 ${next.min - points}점` : " · 최고 단계!"}</div>
             <div class="couple-pet-bar"><span style="width:${pct}%"></span></div>
             <div class="couple-pet-meta">${streak > 0 ? `<span>🔥 ${streak}일 연속</span>` : ""}<span id="couple-presence">${coupleIsOnline(other) ? `🟢 ${escapeHtml(coupleName(other))} 접속 중` : ""}</span></div>
@@ -1482,6 +1582,7 @@ window.coupleToggleCard = function() {
         setTimeout(() => document.getElementById("couple-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 60);
         coupleMaybeHappyDance();
         coupleMaybeGreet();
+        coupleMaybeShowPartnerTalk();
     }
 };
 
@@ -1546,6 +1647,7 @@ function coupleRender() {
     coupleWarmMotions(coupleStageFor(couplePoints()));
     coupleMaybeHappyDance();
     coupleMaybeGreet();
+    coupleMaybeShowPartnerTalk();
     const state = couplePetState();
     const key = `aura_couple_bloom_${syncRoomId}`;
     if (state === "bloom" && (() => { try { return localStorage.getItem(key) !== coupleYmd(); } catch (_) { return true; } })()) {
