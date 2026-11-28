@@ -253,6 +253,19 @@ layout; the rules that matter:
   planner's remembered model; stock lines on no key / error / 20s). Saved as `daily/{date}/talk/{A|B}` =
   {t, r, at} (the day's latest), +1 point a day if either talked, shown to the partner once as a bubble when
   they open the card (`couple.pendingTalk`), and listed in 지난 질문.
+- **After 전설 (v462)**: stars, one per 100 points past 800 (`coupleStars`, celebrated once per device via
+  `aura_couple_stars_{room}`). 전설 also brings a pink little sibling, `couple/pet/sib` = {bornAt, base, name, acc},
+  created once by the first phone that sees 800 (it re-reads the node first so both agree on `base`). It grows from
+  아기 on `couplePoints() - base` through the same table; that `base` is the one stored number, fixed at arrival.
+  Its frames are the main frames recolored with Qwen-Image-Edit (`E:\AI\work\gen_sibling.py`) and cut back onto
+  the original geometry by `design/character-src/cut_sibling.py` into `images/character/sib/` (same file names), so
+  every motion works for it via the `sib` flag of `coupleSprite` / `coupleMotionFrame`. It echoes the main
+  character's reactions (`coupleSibAnimate`).
+- **Accessories (v462)**: `COUPLE_ACCESSORIES` unlock by total points; either character wears one
+  (`couple/pet/acc`, `couple/pet/sib/acc`), chosen in the 🎀 꾸미기 sheet. The body image and its accessory sit in
+  `.couple-pet-body`, which is what every pet animation now moves (not the `img`). Where it sits on each frame comes
+  from `images/character/anchors.json` (made by `design/character-src/anchors.py` — rerun it after adding or
+  redrawing any frame), followed on every frame swap by a MutationObserver on the image's `src`.
 - The day's question index comes from a seeded shuffle of `COUPLE_QUESTIONS` (same on both phones);
   `daily/{date}/qi` overrides it only when someone swapped the question before anyone answered.
   Every question is answered by tapping a choice (`"질문|보기1|보기2…"`, or `"A vs B?"` for a balance

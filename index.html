@@ -82,7 +82,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     
     <!-- Style CSS -->
-    <link rel="stylesheet" href="style.css?v=20261128_v461">
+    <link rel="stylesheet" href="style.css?v=20261128_v462">
     
     <!-- Dexie.js for IndexedDB -->
     <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.js"></script>
@@ -996,6 +996,17 @@
         </div>
     </div>
 
+    <!-- 🎀 명똑똑 꾸미기 (couple.js, v462) -->
+    <div class="modal-overlay" id="modal-couple-closet">
+        <div class="modal-card studio-card">
+            <div class="modal-header">
+                <h3>🎀 꾸미기</h3>
+                <button class="modal-close" onclick="coupleCloseCloset()"><i data-lucide="x"></i></button>
+            </div>
+            <div id="couple-closet-body" class="modal-body studio-body"></div>
+        </div>
+    </div>
+
     <!-- 🪣 우리의 버킷리스트 (together.js) -->
     <div class="modal-overlay" id="modal-together-bucket">
         <div class="modal-card studio-card">
@@ -1304,22 +1315,22 @@
     </nav>
 
     <!-- App Logic Script -->
-    <script src="app.js?v=20261128_v461"></script>
+    <script src="app.js?v=20261128_v462"></script>
     <!-- 사진 꾸미기 (Photo Studio). Must load after app.js: it uses app.js globals. -->
-    <script src="studio.js?v=20261128_v461"></script>
+    <script src="studio.js?v=20261128_v462"></script>
     <!-- 오늘의 우리 (mood / daily question / character / badges). Loads after app.js too. -->
-    <script src="couple.js?v=20261128_v461"></script>
+    <script src="couple.js?v=20261128_v462"></script>
     <!-- 버킷리스트 · 서로 사용 설명서 — after couple.js, whose state it reads -->
-    <script src="together.js?v=20261128_v461"></script>
-    <script src="meals.js?v=20261128_v461"></script>
+    <script src="together.js?v=20261128_v462"></script>
+    <script src="meals.js?v=20261128_v462"></script>
     <!-- 날씨 맞춤 AI 데이트 코스 (the AI 플래너 tab) -->
-    <script src="course.js?v=20261128_v461"></script>
+    <script src="course.js?v=20261128_v462"></script>
 
     <!-- Service Worker Registration for PWA Mobile App Support & Auto Cache Purging -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js?v=20261128_v461').catch(err => console.log('Service Worker registration failed:', err));
+                navigator.serviceWorker.register('./sw.js?v=20261128_v462').catch(err => console.log('Service Worker registration failed:', err));
             });
         }
     </script>

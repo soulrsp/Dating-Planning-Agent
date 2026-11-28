@@ -49,6 +49,21 @@ const COUPLE_STAGES = [
     // these take 청소년 days, 어른 ~6 weeks, 전설 ~5 months. Raising only ever delays a stage not yet reached.
     { min: 60, name: "청소년" }, { min: 250, name: "어른" }, { min: 800, name: "전설" }
 ];
+// v462: after 전설 the character keeps growing in stars, one per 100 points.
+const COUPLE_STAR_EVERY = 100;
+function coupleStars(points) { return points >= COUPLE_STAGES[5].min ? Math.floor((points - COUPLE_STAGES[5].min) / COUPLE_STAR_EVERY) : 0; }
+// v462: 전설 brings a little sibling (pink, images/character/sib/ — the same frames recolored). It grows from
+// 아기 on the points earned after it arrived: couple/pet/sib = { bornAt, base (couplePoints() at arrival), name, acc }.
+const COUPLE_SIB_BASE = "images/character/sib/";
+const COUPLE_SIB_DEFAULT_NAME = "똑순이";
+// v462: head accessories (images/character/acc/<id>.webp), unlocked by total points and worn by either character
+// (couple/pet/acc, couple/pet/sib/acc). Positioned per frame from images/character/anchors.json.
+const COUPLE_ACCESSORIES = [
+    { id: "ribbon", name: "리본", min: 70 }, { id: "star", name: "별 핀", min: 120 }, { id: "heart", name: "하트 핀", min: 180 },
+    { id: "cherry", name: "체리 핀", min: 250 }, { id: "flower", name: "데이지 핀", min: 330 }, { id: "beret", name: "베레모", min: 420 },
+    { id: "party", name: "파티 모자", min: 520 }, { id: "strawhat", name: "밀짚모자", min: 640 }, { id: "santa", name: "산타 모자", min: 800 },
+    { id: "crown", name: "티아라", min: 1000 }
+];
 
 // 250 questions, every one answered with a tap. "질문|보기1|보기2|…" lists the choices; an
 // "A vs B?" (or "A vs B, …?") question without them is a balance game with the two sides as choices.
@@ -592,16 +607,17 @@ function couplePetState() {
 
 // Sprite for a stage + state. Facial expressions exist only for the adult (stage 4); every stage
 // from baby up has an eyes-closed frame, used for blinking and for sleeping.
-function coupleSprite(stage, state, blink) {
+function coupleSprite(stage, state, blink, sib) {
+    const base = sib ? COUPLE_SIB_BASE : COUPLE_CHAR_BASE;
     if (stage === 0) return `${COUPLE_CHAR_BASE}stage-0.webp`;
-    if (state === "sleepy" && coupleHasMotion("sleep", stage)) return coupleMotionFrame("sleep", stage, 0);
+    if (state === "sleepy" && coupleHasMotion("sleep", stage)) return coupleMotionFrame("sleep", stage, 0, sib);
     if (stage === 4) {
-        if (state === "sleepy") return `${COUPLE_CHAR_BASE}face-sleepy.webp`;
-        if (state === "happy" || state === "love" || state === "bloom") return `${COUPLE_CHAR_BASE}face-happy.webp`;
-        if (state === "sad") return `${COUPLE_CHAR_BASE}face-sad.webp`;
-        return `${COUPLE_CHAR_BASE}${blink ? "face-idle-blink" : "face-idle"}.webp`;
+        if (state === "sleepy") return `${base}face-sleepy.webp`;
+        if (state === "happy" || state === "love" || state === "bloom") return `${base}face-happy.webp`;
+        if (state === "sad") return `${base}face-sad.webp`;
+        return `${base}${blink ? "face-idle-blink" : "face-idle"}.webp`;
     }
-    return `${COUPLE_CHAR_BASE}stage-${stage}${blink || state === "sleepy" ? "-blink" : ""}.webp`;
+    return `${base}stage-${stage}${blink || state === "sleepy" ? "-blink" : ""}.webp`;
 }
 
 // Preload so swapping sprites (blink, expressions) never flashes.
@@ -629,6 +645,15 @@ function coupleScheduleBlink() {
         if (img && stage > 0 && (state === "idle" || (stage !== 4 && state !== "sleepy")) && Date.now() > coupleOneShotUntil) {
             img.src = coupleSprite(stage, state, true);
             setTimeout(() => { if (img.isConnected) img.src = coupleSprite(stage, state, false); }, 160);
+        }
+        const sw = document.getElementById("couple-sib"), si = document.getElementById("couple-sib-img");
+        if (sw && si && sw.dataset.state !== "sleepy" && Math.random() < 0.6) {
+            const ss = Number(sw.dataset.stage);
+            setTimeout(() => {
+                if (!si.isConnected || sw.classList.contains("pet-love") || sw.classList.contains("pet-dance") || sw.classList.contains("pet-walk") || sw.classList.contains("pet-wave")) return;
+                si.src = coupleSprite(ss, "idle", true, true);
+                setTimeout(() => { if (si.isConnected) si.src = coupleSprite(ss, "idle", false, true); }, 160);
+            }, 300 + Math.random() * 900);
         }
         coupleScheduleBlink();
     }, 2600 + Math.random() * 3200);
@@ -674,15 +699,15 @@ const COUPLE_MOTIONS = {
 };
 let coupleDanceFrameTimer = null;
 const coupleMotionWarm = new Set();
-function coupleMotionFrame(motion, stage, i) { return `${COUPLE_CHAR_BASE}${motion}-${stage}-${i}.webp`; }
+function coupleMotionFrame(motion, stage, i, sib) { return `${sib ? COUPLE_SIB_BASE : COUPLE_CHAR_BASE}${motion}-${stage}-${i}.webp`; }
 function coupleHasMotion(motion, stage) { const m = COUPLE_MOTIONS[motion]; return !!m && m.stages.includes(stage); }
 // Load the current stage's poses ahead of the first use so the swaps never flash.
-function coupleWarmMotions(stage) {
+function coupleWarmMotions(stage, sib) {
     for (const [motion, m] of Object.entries(COUPLE_MOTIONS)) {
-        const key = `${motion}-${stage}`;
+        const key = `${sib ? "sib-" : ""}${motion}-${stage}`;
         if (!m.stages.includes(stage) || coupleMotionWarm.has(key)) continue;
         coupleMotionWarm.add(key);
-        for (let i = 0; i < m.frames; i++) { const im = new Image(); im.src = coupleMotionFrame(motion, stage, i); }
+        for (let i = 0; i < m.frames; i++) { const im = new Image(); im.src = coupleMotionFrame(motion, stage, i, sib); }
     }
 }
 // Flip through a motion's frames on the pet image; returns how long one pass takes.
@@ -704,6 +729,7 @@ function coupleAnimate(kind, opts = {}) {
     const { wrap, img, fx } = couplePetEls();
     if (!wrap || !img) return;
     const stage = Number(wrap.dataset.stage);
+    if (kind !== "evolve" && document.getElementById("couple-sib")) setTimeout(() => coupleSibAnimate(kind), 260);
     wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
     void wrap.offsetWidth; // restart the CSS animation
     clearTimeout(coupleOneShotTimer);
@@ -1235,6 +1261,14 @@ function coupleCheckLevelUp(stageBefore) {
     let seen = stageBefore;
     try { seen = Math.max(stageBefore ?? 0, Number(localStorage.getItem(key) || 0)); } catch (_) { }
     try { localStorage.setItem(key, String(stage)); } catch (_) { }
+    const stars = coupleStars(couplePoints());
+    const starKey = `aura_couple_stars_${syncRoomId}`;
+    let seenStars = stars;
+    try { seenStars = Number(localStorage.getItem(starKey) ?? stars); localStorage.setItem(starKey, String(stars)); } catch (_) { }
+    if (stage === seen && stars > seenStars) {
+        showToast(`⭐ ${couplePetName()}가 별을 ${stars}개 모았어요!`, "success");
+        setTimeout(() => coupleAnimate("bloom"), 300);
+    }
     if (stage > seen) {
         const msg = stage === 1 ? `🐣 ${couplePetName()}가 알에서 깨어났어요!` : `🌱 ${couplePetName()}가 '${COUPLE_STAGES[stage].name}'(으)로 자랐어요!`;
         showToast(msg, "success");
@@ -1427,24 +1461,209 @@ function couplePetHtml() {
     const stage = coupleStageFor(points);
     const state = couplePetState();
     const next = COUPLE_STAGES[stage + 1];
-    const pct = next ? Math.round((points - COUPLE_STAGES[stage].min) / (next.min - COUPLE_STAGES[stage].min) * 100) : 100;
+    const stars = coupleStars(points);
+    const starIn = points - COUPLE_STAGES[5].min - stars * COUPLE_STAR_EVERY;
+    const pct = next ? Math.round((points - COUPLE_STAGES[stage].min) / (next.min - COUPLE_STAGES[stage].min) * 100)
+        : Math.round(starIn / COUPLE_STAR_EVERY * 100);
+    const stageLine = next ? `${COUPLE_STAGES[stage].name} · 다음 '${next.name}'까지 ${next.min - points}점`
+        : `${COUPLE_STAGES[stage].name}${stars ? ` ${"⭐".repeat(Math.min(stars, 5))}${stars > 5 ? `×${stars}` : ""}` : ""} · 다음 별까지 ${COUPLE_STAR_EVERY - starIn}점`;
     const streak = coupleStreak();
     const other = coupleOther(couple.me);
     return `<div class="couple-pet-row">
         <div id="couple-pet" class="couple-pet pet-${state}${stage === 0 ? " pet-egg" : ""}" data-stage="${stage}" data-state="${state}" onclick="couplePetTap()" role="button" aria-label="${escapeHtml(couplePetName())}">
             <div id="couple-pet-fx" class="couple-pet-fx"></div>
             ${state === "sleepy" ? `<div class="couple-zz"><span>z</span><span>z</span><span>z</span></div>` : ""}
-            <img id="couple-pet-img" src="${coupleSprite(stage, state, false)}" alt="" draggable="false">
+            <span class="couple-pet-body"><img id="couple-pet-img" src="${coupleSprite(stage, state, false)}" alt="" draggable="false"><img id="couple-pet-acc" class="couple-acc" alt="" hidden></span>
         </div>
         <div class="couple-pet-info">
-            <div class="couple-pet-name-row"><button type="button" class="couple-pet-name" onclick="coupleRenamePet()" title="이름 바꾸기">${escapeHtml(couplePetName())} <span>✏️</span></button>${couple.me ? `<button type="button" class="couple-talk-btn" onclick="coupleOpenTalk()">💬 말 걸기</button>` : ""}</div>
-            <div class="couple-pet-stage">${COUPLE_STAGES[stage].name}${next ? ` · 다음 '${next.name}'까지 ${next.min - points}점` : " · 최고 단계!"}</div>
+            <div class="couple-pet-name-row"><button type="button" class="couple-pet-name" onclick="coupleRenamePet()" title="이름 바꾸기">${escapeHtml(couplePetName())} <span>✏️</span></button>${couple.me ? `<button type="button" class="couple-talk-btn" onclick="coupleOpenTalk()">💬 말 걸기</button>` : ""}${stage > 0 ? `<button type="button" class="couple-talk-btn is-closet" onclick="coupleOpenCloset()">🎀 꾸미기</button>` : ""}</div>
+            <div class="couple-pet-stage">${stageLine}</div>
             <div class="couple-pet-bar"><span style="width:${pct}%"></span></div>
             <div class="couple-pet-meta">${streak > 0 ? `<span>🔥 ${streak}일 연속</span>` : ""}<span id="couple-presence">${coupleIsOnline(other) ? `🟢 ${escapeHtml(coupleName(other))} 접속 중` : ""}</span></div>
             <button type="button" class="couple-heart-btn" onclick="coupleSendHeart()">💗 하트 보내기</button>
         </div>
+    </div>${coupleSibHtml(points, state)}`;
+}
+
+// ── The little sibling (v462) ────────────────────────────────────────────────────────────────────
+function coupleSib() { return couple.pet && couple.pet.sib && couple.pet.sib.bornAt ? couple.pet.sib : null; }
+function coupleSibPoints(points = couplePoints()) { const s = coupleSib(); return s ? Math.max(0, points - (Number(s.base) || 0)) : 0; }
+// Starts as 아기 (it isn't an egg) and climbs the same table.
+function coupleSibStage(points = couplePoints()) { return Math.max(1, coupleStageFor(coupleSibPoints(points) + COUPLE_STAGES[1].min)); }
+function coupleSibName() { const s = coupleSib(); return (s && s.name) || COUPLE_SIB_DEFAULT_NAME; }
+function coupleSibHtml(points, state) {
+    if (!coupleSib()) return "";
+    const sp = coupleSibPoints(points) + COUPLE_STAGES[1].min;
+    const stage = coupleSibStage(points);
+    const next = COUPLE_STAGES[stage + 1];
+    const pct = next ? Math.round((sp - COUPLE_STAGES[stage].min) / (next.min - COUPLE_STAGES[stage].min) * 100) : 100;
+    const st = state === "sleepy" ? "sleepy" : "idle";
+    return `<div class="couple-pet-row is-sib">
+        <div id="couple-sib" class="couple-pet couple-sib pet-${st}" data-stage="${stage}" data-state="${st}" onclick="coupleSibTap()" role="button" aria-label="${escapeHtml(coupleSibName())}">
+            <span class="couple-pet-body"><img id="couple-sib-img" src="${coupleSprite(stage, st, false, true)}" alt="" draggable="false"><img id="couple-sib-acc" class="couple-acc" alt="" hidden></span>
+        </div>
+        <div class="couple-pet-info">
+            <div class="couple-pet-name-row"><button type="button" class="couple-pet-name" onclick="coupleRenameSib()" title="이름 바꾸기">${escapeHtml(coupleSibName())} <span>✏️</span></button><span class="couple-sib-tag">동생</span><button type="button" class="couple-talk-btn is-closet" onclick="coupleOpenCloset('sib')">🎀 꾸미기</button></div>
+            <div class="couple-pet-stage">${COUPLE_STAGES[stage].name}${next ? ` · 다음 '${next.name}'까지 ${next.min - sp}점` : " · 다 컸어요!"}</div>
+            <div class="couple-pet-bar is-sib"><span style="width:${pct}%"></span></div>
+        </div>
     </div>`;
 }
+window.coupleRenameSib = async function() {
+    if (!coupleSib()) return;
+    const name = prompt("동생 이름을 지어주세요 (12자까지)", coupleSibName());
+    if (name === null) return;
+    const clean = Array.from(name.trim()).slice(0, 12).join("");
+    if (!clean) return;
+    couple.pet.sib = Object.assign({}, couple.pet.sib, { name: clean });
+    try { await couplePutJson("couple/pet/sib/name", clean); showToast(`동생 이름을 '${clean}'(으)로 바꿨어요 🌸`, "success"); }
+    catch (e) { showToast("이름을 저장하지 못했어요.", "danger"); }
+    coupleRender();
+};
+// The first phone to see 전설 creates the sibling (re-reading the cloud first, so two phones agree on `base`).
+async function coupleMaybeSibling() {
+    if (coupleSib() || couple.sibCreating || !couple.me || !couple.metaLoaded) return;
+    const pts = couplePoints();
+    if (coupleStageFor(pts) < 5) return;
+    // Let the 전설 evolve play out first: creating the sibling re-renders the card.
+    if (Date.now() < coupleOneShotUntil) { setTimeout(coupleMaybeSibling, coupleOneShotUntil - Date.now() + 600); return; }
+    couple.sibCreating = true;
+    try {
+        let sib = await coupleGetJson("couple/pet/sib").catch(() => undefined);
+        if (sib === undefined) return; // offline: try again later
+        if (!sib || !sib.bornAt) {
+            sib = { bornAt: Date.now(), base: pts, name: COUPLE_SIB_DEFAULT_NAME };
+            await couplePutJson("couple/pet/sib", sib);
+        }
+        couple.pet = Object.assign({}, couple.pet, { sib });
+        coupleSaveCache();
+        coupleRender();
+    } catch (e) { console.warn("[Couple] sibling create failed", e); }
+    finally { couple.sibCreating = false; }
+}
+// Once per device: the sibling's arrival, and each later stage it reaches.
+function coupleSibCelebrate() {
+    const s = coupleSib();
+    if (!s) return;
+    const card = document.getElementById("couple-card");
+    if (!card || card.classList.contains("hidden")) return;
+    const k = `aura_couple_sib_${syncRoomId}`;
+    const stage = coupleSibStage();
+    let seen = null;
+    try { seen = JSON.parse(localStorage.getItem(k) || "null"); } catch (_) { }
+    if (seen && seen.bornAt === s.bornAt && seen.stage >= stage) return;
+    try { localStorage.setItem(k, JSON.stringify({ bornAt: s.bornAt, stage })); } catch (_) { }
+    if (!seen || seen.bornAt !== s.bornAt) showToast(`🌸 ${couplePetName()}에게 동생 '${coupleSibName()}'이(가) 생겼어요!`, "success");
+    else showToast(`🌸 ${coupleSibName()}가 '${COUPLE_STAGES[stage].name}'(으)로 자랐어요!`, "success");
+    setTimeout(() => coupleSibAnimate("bloom"), 600);
+}
+let coupleSibTimer = null, coupleSibFrameTimer = null;
+function coupleSibAnimate(kind) {
+    const wrap = document.getElementById("couple-sib"), img = document.getElementById("couple-sib-img");
+    if (!wrap || !img) return;
+    const stage = Number(wrap.dataset.stage);
+    wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
+    void wrap.offsetWidth;
+    clearTimeout(coupleSibTimer);
+    clearInterval(coupleSibFrameTimer);
+    const motion = { love: "love", wave: "wave", jump: "wave", dance: "dance", walk: "walk" }[kind];
+    let ms = 1600;
+    if (motion && coupleHasMotion(motion, stage)) {
+        const m = COUPLE_MOTIONS[motion];
+        wrap.classList.add(...({ love: ["pet-love"], wave: ["pet-wave"], dance: ["pet-dance", "dance-frames"], walk: ["pet-walk"] }[motion]));
+        const loops = motion === "dance" ? 2 : motion === "walk" ? Math.ceil(4200 / (m.seq.length * m.ms)) : 1;
+        const total = m.seq.length * loops;
+        let k = 0;
+        const step = () => {
+            if (!img.isConnected || k >= total) { clearInterval(coupleSibFrameTimer); return; }
+            img.src = coupleMotionFrame(motion, stage, m.seq[k++ % m.seq.length], true);
+        };
+        step();
+        coupleSibFrameTimer = setInterval(step, m.ms);
+        ms = motion === "walk" ? 4200 : motion === "dance" ? 3200 : total * m.ms + 200;
+    } else if (kind === "squish") wrap.classList.add("pet-squish");
+    else if (kind === "bloom") wrap.classList.add("pet-bloom-burst");
+    else return;
+    coupleSibTimer = setTimeout(() => {
+        clearInterval(coupleSibFrameTimer);
+        wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
+        if (img.isConnected) img.src = coupleSprite(stage, wrap.dataset.state, false, true);
+    }, ms);
+}
+window.coupleSibTap = function() { coupleSibAnimate(Math.random() < 0.5 ? "squish" : "love"); };
+
+// ── Accessories (v462) ───────────────────────────────────────────────────────────────────────────
+function coupleAccFor(which) {
+    const id = which === "sib" ? (coupleSib() || {}).acc : (couple.pet || {}).acc;
+    const item = COUPLE_ACCESSORIES.find(a => a.id === id);
+    return item && couplePoints() >= item.min ? item.id : "";
+}
+let coupleAnchors = null, coupleAnchorsLoading = null;
+function coupleLoadAnchors() {
+    if (coupleAnchors) return Promise.resolve(coupleAnchors);
+    if (!coupleAnchorsLoading) {
+        coupleAnchorsLoading = fetch(`${COUPLE_CHAR_BASE}anchors.json?v=462`).then(r => r.json())
+            .then(j => (coupleAnchors = j)).catch(() => (coupleAnchors = {}));
+    }
+    return coupleAnchorsLoading;
+}
+// anchors.json: "<file under images/character/>": [x%, y%, width%] — where the accessory's centre sits on that frame.
+function couplePlaceAcc(img, acc) {
+    if (!img || !acc || acc.hidden) return;
+    const key = (img.getAttribute("src") || "").replace(/^.*images\/character\//, "").replace(/\?.*$/, "");
+    const a = coupleAnchors && coupleAnchors[key];
+    if (!a) { acc.style.visibility = "hidden"; return; }
+    acc.style.visibility = "";
+    acc.style.left = `${a[0]}%`; acc.style.top = `${a[1]}%`; acc.style.width = `${a[2]}%`;
+}
+function coupleWireAcc(imgId, accId, accKey) {
+    const img = document.getElementById(imgId), acc = document.getElementById(accId);
+    if (!img || !acc) return;
+    if (!accKey) { acc.hidden = true; return; }
+    acc.src = `${COUPLE_CHAR_BASE}acc/${accKey}.webp`;
+    acc.hidden = false;
+    acc.style.visibility = "hidden";
+    coupleLoadAnchors().then(() => couplePlaceAcc(img, acc));
+    // Every frame swap (blink, dance, walk…) is an src change: follow it.
+    new MutationObserver(() => couplePlaceAcc(img, acc)).observe(img, { attributes: true, attributeFilter: ["src"] });
+}
+let coupleClosetWho = "main";
+window.coupleOpenCloset = function(which) {
+    coupleClosetWho = which === "sib" && coupleSib() ? "sib" : "main";
+    coupleRenderCloset();
+    document.getElementById("modal-couple-closet")?.classList.add("active");
+};
+window.coupleCloseCloset = function() { document.getElementById("modal-couple-closet")?.classList.remove("active"); };
+function coupleRenderCloset() {
+    const body = document.getElementById("couple-closet-body");
+    if (!body) return;
+    const pts = couplePoints();
+    const who = coupleClosetWho;
+    const worn = coupleAccFor(who);
+    const tabs = coupleSib() ? `<div class="couple-closet-tabs">
+        <button type="button" class="${who === "main" ? "is-on" : ""}" onclick="coupleClosetSwitch('main')">${escapeHtml(couplePetName())}</button>
+        <button type="button" class="${who === "sib" ? "is-on" : ""}" onclick="coupleClosetSwitch('sib')">${escapeHtml(coupleSibName())}</button></div>` : "";
+    const tiles = [`<button type="button" class="couple-closet-item${worn ? "" : " is-on"}" onclick="coupleEquipAcc('')"><span class="cc-none">✕</span><b>없음</b></button>`]
+        .concat(COUPLE_ACCESSORIES.map(a => {
+            const open = pts >= a.min;
+            return `<button type="button" class="couple-closet-item${worn === a.id ? " is-on" : ""}${open ? "" : " is-locked"}" ${open ? `onclick="coupleEquipAcc('${a.id}')"` : "disabled"}>
+                <img src="${COUPLE_CHAR_BASE}acc/${a.id}.webp" alt=""><b>${escapeHtml(a.name)}</b>${open ? "" : `<small>🔒 ${a.min}점</small>`}</button>`;
+        })).join("");
+    const nextLock = COUPLE_ACCESSORIES.find(a => pts < a.min);
+    body.innerHTML = `${tabs}<div class="couple-closet-sum">지금 ${pts}점${nextLock ? ` · 다음 '${escapeHtml(nextLock.name)}'까지 ${nextLock.min - pts}점` : " · 전부 열었어요!"}</div>
+        <div class="couple-closet-grid">${tiles}</div>`;
+}
+window.coupleClosetSwitch = function(which) { coupleClosetWho = which; coupleRenderCloset(); };
+window.coupleEquipAcc = async function(id) {
+    const who = coupleClosetWho;
+    if (who === "sib") { if (!coupleSib()) return; couple.pet.sib = Object.assign({}, couple.pet.sib, { acc: id }); }
+    else couple.pet = Object.assign({}, couple.pet, { acc: id });
+    coupleSaveCache();
+    coupleRenderCloset();
+    coupleRender();
+    try { await couplePutJson(who === "sib" ? "couple/pet/sib/acc" : "couple/pet/acc", id || null); }
+    catch (e) { showToast("꾸미기를 저장하지 못했어요.", "danger"); }
+};
 
 // ── Open / close: the "명똑똑 키우기" button on the D-day card ─────────────────────────────────────
 // Closed by default; each device remembers its choice. While closed, a dot on the button says there's
@@ -1542,10 +1761,12 @@ function coupleRenderMini() {
         const pts = couplePoints();
         stage = coupleStageFor(pts);
         const cur = COUPLE_STAGES[stage], next = COUPLE_STAGES[stage + 1];
-        stageTxt = `${cur.name} · ${pts}점`;
-        pct = next ? Math.round((pts - cur.min) / (next.min - cur.min) * 100) : 100;
+        const stars = coupleStars(pts);
+        stageTxt = `${cur.name}${stars ? ` ⭐${stars}` : ""} · ${pts}점`;
+        pct = next ? Math.round((pts - cur.min) / (next.min - cur.min) * 100)
+            : Math.round((pts - cur.min - stars * COUPLE_STAR_EVERY) / COUPLE_STAR_EVERY * 100);
         const q = !couple.me ? "누가 쓰는 폰인지 골라 주세요" : coupleMyAnswer() ? "오늘의 질문 완료 ✓" : "오늘의 질문 💬";
-        line = `${next ? `${next.name}까지 ${next.min - pts}점` : "최고 단계 🌟"} · ${q}`;
+        line = `${next ? `${next.name}까지 ${next.min - pts}점` : `다음 별까지 ${COUPLE_STAR_EVERY - (pts - cur.min - coupleStars(pts) * COUPLE_STAR_EVERY)}점`} · ${q}`;
         const pet = document.getElementById("dday-pet");
         const src = stage > 0 ? `images/character/wave-${stage}-1.webp` : "images/character/stage-0.webp";
         if (pet && !pet.src.endsWith(src)) pet.src = src;
@@ -1583,6 +1804,7 @@ window.coupleToggleCard = function() {
         coupleMaybeHappyDance();
         coupleMaybeGreet();
         coupleMaybeShowPartnerTalk();
+        coupleSibCelebrate();
     }
 };
 
@@ -1648,6 +1870,11 @@ function coupleRender() {
     coupleMaybeHappyDance();
     coupleMaybeGreet();
     coupleMaybeShowPartnerTalk();
+    coupleWireAcc("couple-pet-img", "couple-pet-acc", coupleAccFor("main"));
+    coupleWireAcc("couple-sib-img", "couple-sib-acc", coupleAccFor("sib"));
+    if (coupleSib()) coupleWarmMotions(coupleSibStage(), true);
+    coupleMaybeSibling();
+    coupleSibCelebrate();
     const state = couplePetState();
     const key = `aura_couple_bloom_${syncRoomId}`;
     if (state === "bloom" && (() => { try { return localStorage.getItem(key) !== coupleYmd(); } catch (_) { return true; } })()) {

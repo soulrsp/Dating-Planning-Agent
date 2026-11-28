@@ -3422,13 +3422,19 @@ body {
 }
 .couple-pet img {
     width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none;
-    transform-origin: 50% 92%;
 }
+/* v462: the body image and its head accessory move together, so the animations run on this wrapper */
+.couple-pet-body { display: block; position: relative; width: 100%; height: 100%; transform-origin: 50% 92%; }
+.couple-pet img.couple-acc {
+    position: absolute; height: auto; object-fit: contain; transform: translate(-50%, -50%) rotate(-14deg);
+    filter: drop-shadow(0 1px 1px rgba(90, 60, 40, 0.25));
+}
+.couple-pet.pet-evolve img.couple-acc, .couple-pet.pet-egg img.couple-acc { display: none; }
 /* base states */
-.couple-pet.pet-idle img, .couple-pet.pet-happy img, .couple-pet.pet-bloom img { animation: pet-float 2.8s ease-in-out infinite; }
-.couple-pet.pet-happy img { animation-duration: 1.6s; }
-.couple-pet.pet-sleepy img { animation: pet-nod 3.2s ease-in-out infinite; }
-.couple-pet.pet-egg img { animation: pet-wobble 2.4s ease-in-out infinite; }
+.couple-pet.pet-idle .couple-pet-body, .couple-pet.pet-happy .couple-pet-body, .couple-pet.pet-bloom .couple-pet-body { animation: pet-float 2.8s ease-in-out infinite; }
+.couple-pet.pet-happy .couple-pet-body { animation-duration: 1.6s; }
+.couple-pet.pet-sleepy .couple-pet-body { animation: pet-nod 3.2s ease-in-out infinite; }
+.couple-pet.pet-egg .couple-pet-body { animation: pet-wobble 2.4s ease-in-out infinite; }
 @keyframes pet-float {
     0%, 100% { transform: translateY(0) scale(1, 1); }
     50% { transform: translateY(-5px) scale(0.98, 1.02); }
@@ -3447,27 +3453,27 @@ body {
     94% { transform: rotate(2deg); }
 }
 /* one-shot reactions (override the loop while they run) */
-.couple-pet.pet-jump img { animation: pet-jump 0.9s cubic-bezier(.3,.7,.4,1) 2 !important; }
+.couple-pet.pet-jump .couple-pet-body { animation: pet-jump 0.9s cubic-bezier(.3,.7,.4,1) 2 !important; }
 @keyframes pet-jump {
     0% { transform: translateY(0) scale(1.1, 0.9); }
     35% { transform: translateY(-26px) scale(0.92, 1.1); }
     65% { transform: translateY(0) scale(1.08, 0.94); }
     100% { transform: translateY(0) scale(1, 1); }
 }
-.couple-pet.pet-love img { animation: pet-love 0.5s ease-in-out 3 !important; }
+.couple-pet.pet-love .couple-pet-body { animation: pet-love 0.5s ease-in-out 3 !important; }
 @keyframes pet-love {
     0%, 100% { transform: scale(1) rotate(0deg); }
     30% { transform: scale(1.08) rotate(-4deg); }
     60% { transform: scale(1.04) rotate(4deg); }
 }
-.couple-pet.pet-squish img { animation: pet-squish 0.55s ease-out 1 !important; }
+.couple-pet.pet-squish .couple-pet-body { animation: pet-squish 0.55s ease-out 1 !important; }
 @keyframes pet-squish {
     0% { transform: scale(1, 1); }
     30% { transform: scale(1.18, 0.8); }
     60% { transform: scale(0.92, 1.1); }
     100% { transform: scale(1, 1); }
 }
-.couple-pet.pet-bloom-burst img { animation: pet-bloom 1.4s ease-out 1 !important; filter: drop-shadow(0 0 10px rgba(255, 210, 80, 0.9)); }
+.couple-pet.pet-bloom-burst .couple-pet-body { animation: pet-bloom 1.4s ease-out 1 !important; filter: drop-shadow(0 0 10px rgba(255, 210, 80, 0.9)); }
 @keyframes pet-bloom {
     0% { transform: scale(1); }
     30% { transform: scale(1.12); }
@@ -3511,7 +3517,7 @@ body {
     100% { opacity: 0; transform: translate(14px, -22px); }
 }
 @media (prefers-reduced-motion: reduce) {
-    .couple-pet img, .couple-fx, .couple-zz span { animation: none !important; }
+    .couple-pet-body, .couple-fx, .couple-zz span { animation: none !important; }
 }
 .couple-pet-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .couple-pet-name {
@@ -3752,11 +3758,11 @@ body {
 .course-refine .btn { flex-shrink: 0; font-size: 0.78rem; padding: 0.4rem 0.75rem; }
 
 /* ---- 명똑똑 dances (couple.js, v416) ---- */
-.couple-pet.dance-sway img { animation: dance-sway 0.53s ease-in-out 6 !important; }
-.couple-pet.dance-bounce img { animation: dance-bounce 0.4s cubic-bezier(.3,.7,.4,1) 8 !important; }
-.couple-pet.dance-spin img { animation: dance-spin 1.05s ease-in-out 3 !important; }
-.couple-pet.dance-wiggle img { animation: dance-wiggle 0.32s ease-in-out 10 !important; }
-.couple-pet.dance-party img { filter: drop-shadow(0 0 8px rgba(124, 196, 120, 0.7)); }
+.couple-pet.dance-sway .couple-pet-body { animation: dance-sway 0.53s ease-in-out 6 !important; }
+.couple-pet.dance-bounce .couple-pet-body { animation: dance-bounce 0.4s cubic-bezier(.3,.7,.4,1) 8 !important; }
+.couple-pet.dance-spin .couple-pet-body { animation: dance-spin 1.05s ease-in-out 3 !important; }
+.couple-pet.dance-wiggle .couple-pet-body { animation: dance-wiggle 0.32s ease-in-out 10 !important; }
+.couple-pet.dance-party .couple-pet-body { filter: drop-shadow(0 0 8px rgba(124, 196, 120, 0.7)); }
 @keyframes dance-sway {
     0%, 100% { transform: rotate(0deg) translateY(0); }
     25% { transform: rotate(-9deg) translateY(-6px); }
@@ -3806,10 +3812,10 @@ body {
 .couple-foot-btn.is-me { color: var(--color-text-med); }
 
 /* drawn dance poses flip on a gentle bob (v417) */
-.couple-pet.dance-frames img { animation: dance-bob 0.46s ease-in-out 7 !important; }
+.couple-pet.dance-frames .couple-pet-body { animation: dance-bob 0.46s ease-in-out 7 !important; }
 @keyframes dance-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 /* Drawn wave hello (couple.js COUPLE_MOTIONS.wave): a small sway under the frames */
-.couple-pet.pet-wave img { animation: wave-sway 0.52s ease-in-out 4 !important; transform-origin: 50% 100%; }
+.couple-pet.pet-wave .couple-pet-body { animation: wave-sway 0.52s ease-in-out 4 !important; transform-origin: 50% 100%; }
 @keyframes wave-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-3deg) translateY(-2px); } }
 
 /* ---- AI 코스 → KakaoTalk share (course.js, v418) ---- */
@@ -4335,7 +4341,7 @@ textarea.add-input { resize: none; }
 
 /* 명똑똑 stroll (v458): walks out of the right side of its box, back in from the left, stepping all the way */
 .couple-pet.pet-walk { overflow: hidden; } /* steps out of its own box, not over the text */
-.couple-pet.pet-walk img { animation: pet-walk 4.2s linear 1 !important; }
+.couple-pet.pet-walk .couple-pet-body { animation: pet-walk 4.2s linear 1 !important; }
 @keyframes pet-walk {
     0% { transform: translateX(0); opacity: 1; }
     38% { transform: translateX(105%); opacity: 0.6; }
@@ -4344,7 +4350,7 @@ textarea.add-input { resize: none; }
     100% { transform: translateX(0); opacity: 1; }
 }
 /* growing up (v458): a glowing white silhouette that flickers between the old and new shape */
-.couple-pet.pet-evolve img {
+.couple-pet.pet-evolve .couple-pet-body {
     filter: brightness(0) invert(1) sepia(0.6) saturate(4) drop-shadow(0 0 5px #ffd84d) drop-shadow(0 0 12px #ffb84d);
     animation: pet-evolve 0.5s ease-in-out infinite alternate !important;
 }
@@ -4377,3 +4383,27 @@ textarea.add-input { resize: none; }
 @keyframes talk-dots { from { opacity: 0.35; } to { opacity: 1; } }
 .couple-arch-talk { margin-top: 0.35rem; font-size: 0.78rem; color: var(--color-text-high); line-height: 1.45; }
 .couple-arch-talk span { display: block; margin-left: 1.2rem; color: #4F7A2A; font-size: 0.74rem; }
+
+/* 명똑똑's sibling, stars and closet (v462) */
+.couple-pet-row.is-sib { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px dashed rgba(244, 166, 184, 0.55); }
+.couple-pet-row.is-sib .couple-pet { width: 88px; height: 88px; margin: 0 15px; }
+.couple-sib-tag { font-size: 0.62rem; font-weight: 800; color: #C2456B; background: #FDE8EE; border-radius: 999px; padding: 0.05rem 0.45rem; }
+.couple-talk-btn.is-closet { border-color: #F4C0D1; background: #FFF1F5; color: #C2456B; }
+.couple-pet-bar.is-sib { background: rgba(242, 120, 154, 0.15); }
+.couple-pet-bar.is-sib span { background: linear-gradient(90deg, #F8B4C8, #F2789A); }
+.couple-closet-tabs { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; }
+.couple-closet-tabs button { flex: 1; border: 1px solid #F4C0D1; background: #fff; color: #8A6070; border-radius: 10px; padding: 0.45rem; font: inherit; font-weight: 800; cursor: pointer; }
+.couple-closet-tabs button.is-on { background: #F2789A; border-color: #F2789A; color: #fff; }
+.couple-closet-sum { font-size: 0.8rem; color: var(--color-text-med); margin-bottom: 0.6rem; font-weight: 700; }
+.couple-closet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.couple-closet-item {
+    display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.55rem 0.3rem; border-radius: 12px;
+    border: 1.5px solid #F3E3E8; background: #fff; font: inherit; cursor: pointer; color: var(--color-text-high);
+}
+.couple-closet-item img { width: 52px; height: 52px; object-fit: contain; }
+.couple-closet-item b { font-size: 0.75rem; }
+.couple-closet-item small { font-size: 0.66rem; color: #A08890; font-weight: 700; }
+.couple-closet-item.is-on { border-color: #F2789A; background: #FFF1F5; }
+.couple-closet-item.is-locked { cursor: default; }
+.couple-closet-item.is-locked img { filter: grayscale(1) opacity(0.35); }
+.couple-closet-item .cc-none { width: 52px; height: 52px; display: grid; place-items: center; font-size: 1.4rem; color: #C9B5BC; }
