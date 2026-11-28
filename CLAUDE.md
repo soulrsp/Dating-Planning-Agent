@@ -345,8 +345,13 @@ A form (date, area, time window, vibes, budget, extra request) replaces the old 
 (Kakao keyword search, then Kakao address search, then Open-Meteo geocoding) → that day's forecast and fine dust
 from **Open-Meteo** (free, no key, CORS-open; forecast reaches ~16 days, air quality ~5) → Gemini with the
 weather, nearby wishlist/visited places from `db.places`, festivals on that day (`festivalItems`) and both
-partners' food notes (`togetherManualFoodNotes()`) → every returned place is looked up in Kakao Places near the
-area; a hit replaces the AI's address/coordinates, a miss is shown as "지도에서 못 찾았어요". The last 3
+partners' food notes (`togetherManualFoodNotes()`) and, since v463, ~90 real places around the area from Kakao
+(`courseKakaoCandidates`: "<area> 데이트/맛집/카페" keyword hits + nearby FD6/CE7/AT4/CT1) that the AI is told to pick
+from — left alone it invented about half its stops (non-existent branch names). Wishlist/visited places go in with their
+distance from the area. Each returned stop is then matched, in order, against our own `db.places` rows (their
+coordinates/address win: the AI makes up addresses for them), the candidate list, then a fresh Kakao search; a miss
+is shown as "지도에서 못 찾았어요". The Gemini call uses `{ thinking: "low", timeoutMs: 35000 }`: default thinking took
+15–17s against the 20s timeout, so phones timed out and fell through model after model. The last 3
 courses are kept per device (`aura_course_last_{room}`); form choices in `aura_course_prefs`. The festival
 panel's AI button calls `coursePlanFromFestival(ev)`.
 
@@ -366,7 +371,9 @@ each `generateContent` call are wrapped in `AbortController` timeouts (5s / 20s)
 (unguarded discovery fetch hanging forever) taught that every Gemini network call here must have an
 explicit timeout, since `fetch()` has none by default. Retryable failures (404 "not found", 429/quota,
 503/"overloaded"/"high demand") fall through to the next candidate rather than failing the whole
-request; treat any new Gemini error class the same way unless it's clearly non-retryable. Its optional
+request; treat any new Gemini error class the same way unless it's clearly non-retryable. Its 5th argument `opts` takes `lite` (lite models
+first), `thinking` ("low"/"minimal" → `thinkingConfig.thinkingLevel`; a model answering 400 to it is retried without)
+and `timeoutMs`. Its optional
 4th argument `extraParts` (e.g. `[{ inlineData: { mimeType, data } }]`) sends images with the prompt.
 The flash models accept image input on the free tier.
 

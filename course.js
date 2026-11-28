@@ -194,6 +194,51 @@ function courseKakaoKeyword(query, opts) {
     });
 }
 
+function courseKakaoCategory(code, opts) {
+    return new Promise((resolve) => {
+        const t = setTimeout(() => resolve([]), 4000);
+        try {
+            new window.kakao.maps.services.Places().categorySearch(code, (data, status) => {
+                clearTimeout(t);
+                resolve(status === window.kakao.maps.services.Status.OK && Array.isArray(data) ? data : []);
+            }, opts);
+        } catch (_) { clearTimeout(t); resolve([]); }
+    });
+}
+
+// Real places around the area from Kakao, handed to the AI to pick from (v463). Left to itself, the AI
+// made up about half its stops (a "샤브쌈주머니 봉명점" that doesn't exist, the nearest branch being 4 km
+// away), which then showed as "지도에서 못 찾았어요". Nearby restaurants / cafes / sights / culture plus
+// Kakao's own "<area> 데이트 · 맛집 · 카페" results (the latter rank the better-known spots).
+const COURSE_CAND_RADIUS = 3000;
+const COURSE_VIBE_QUERIES = { night: "야경", culture: "전시", activity: "실내 데이트", shopping: "쇼핑", nature: "공원", walk: "산책" };
+async function courseKakaoCandidates(center, prefs) {
+    if (!(await courseKakaoReady())) return [];
+    const loc = new window.kakao.maps.LatLng(center.lat, center.lng);
+    const region = String(prefs.region || "").trim();
+    const cat = { location: loc, radius: COURSE_CAND_RADIUS, sort: window.kakao.maps.services.SortBy.ACCURACY };
+    const kw = { size: 15, location: loc, radius: COURSE_CAND_RADIUS };
+    const words = ["데이트", "맛집", "카페"].concat((prefs.vibes || []).map(v => COURSE_VIBE_QUERIES[v]).filter(Boolean));
+    const lists = await Promise.all([
+        ...words.map(w => courseKakaoKeyword(`${region} ${w}`, kw)),
+        ...["FD6", "CE7", "AT4", "CT1"].map(c => courseKakaoCategory(c, cat))
+    ]);
+    const seen = new Set(), out = [];
+    for (const list of lists) for (const h of list) {
+        if (seen.has(h.id)) continue;
+        seen.add(h.id);
+        const lat = parseFloat(h.y), lng = parseFloat(h.x);
+        out.push({
+            name: h.place_name, lat, lng,
+            type: String(h.category_name || "").split(" > ").slice(1).join(" > ") || String(h.category_group_name || ""),
+            km: courseDistKm(center, { lat, lng }),
+            address: h.road_address_name || h.address_name || "",
+            url: h.place_url || ""
+        });
+    }
+    return out.slice(0, 90);
+}
+
 async function courseKakaoReady() {
     try { return typeof waitForKakaoSdk === "function" && await waitForKakaoSdk(2500) && !!(window.kakao && window.kakao.maps && window.kakao.maps.services); }
     catch (_) { return false; }
@@ -311,13 +356,16 @@ async function courseNearbyPlaces(center) {
     try {
         const rows = (await db.places.toArray()).filter(p => p.isDeleted !== 1 && typeof p.lat === "number" && typeof p.lng === "number");
         for (const p of rows) {
-            if (courseDistKm(center, p) > COURSE_NEAR_KM) continue;
+            const km = courseDistKm(center, p);
+            if (km > COURSE_NEAR_KM) continue;
             const visited = p.isVisited === 1 || p.isVisited === true || p.isVisited === "1";
-            (visited ? out.visited : out.wish).push(`${p.name}${p.category ? ` (${p.category})` : ""}`);
+            // The distance lets the AI judge which wishlist places fit a walkable route (v463).
+            (visited ? out.visited : out.wish).push({ km, text: `${p.name} (${p.category ? `${p.category}, ` : ""}${km.toFixed(1)} km from the area)` });
         }
     } catch (_) { }
-    out.wish = out.wish.slice(0, 15);
-    out.visited = out.visited.slice(0, 30);
+    const closest = (list, n) => list.sort((a, b) => a.km - b.km).slice(0, n).map(x => x.text);
+    out.wish = closest(out.wish, 15);
+    out.visited = closest(out.visited, 30);
     return out;
 }
 
@@ -336,9 +384,10 @@ const COURSE_SYSTEM = `You are AURA's date-course planner for a Korean couple. P
 Rules:
 - 5 to 7 stops in a sensible visiting order, each with a start time (HH:MM, 24h) inside the time window. Keep consecutive stops within a short walk or a short taxi ride, and say how to get to the next stop.
 - Fit the weather: when rain or snow is likely (precipitation probability 50% or more, or rain expected) or fine dust is 나쁨/매우 나쁨, keep almost every stop indoors. When it feels cold (≤ 3°C) or hot (≥ 30°C), keep outdoor time short. Put walks and views in the driest, most comfortable hours, and night views after sunset.
-- Only real places that are operating now and that you are confident exist in that area. Use the exact name shown on Naver/Kakao maps. Never invent places.
+- Only real places that are operating now. Pick stops from the "Real places near the area" list (from Kakao Map) or from our wishlist, copying the name exactly as listed. Use a place outside those lists only if you are certain it exists in that area under that exact name; never make up a branch name (e.g. "OO 봉명점").
 - Strictly respect both partners' food dislikes and allergies when given.
-- If our wishlist places are listed and fit, include one or two of them and set "fromWishlist": true.
+- If our wishlist places are listed and fit, include one or two of them and set "fromWishlist": true. Each shows its distance from the area: keep the route compact, so a far one goes first or last with a taxi, or is left out.
+- Use our wishlist and visited places' names exactly as listed.
 - Avoid places from the "already visited" list unless the request asks for them.
 - If festivals are listed and fit the request, you may include one.
 - Stay within the budget if one is given.
@@ -387,6 +436,10 @@ async function courseBuildPrompt(ctx) {
     if (p.useWish && ctx.near.wish.length) lines.push("", "Our wishlist places near the area:", ctx.near.wish.join("; "));
     if (ctx.near.visited.length) lines.push("", "Already visited near the area:", ctx.near.visited.join("; "));
     if (ctx.festivals.length) lines.push("", "Festivals/events on that date nearby:", ctx.festivals.join("; "));
+    if (ctx.candidates && ctx.candidates.length) {
+        lines.push("", "Real places near the area (Kakao Map: name | type | distance from the area):",
+            ...ctx.candidates.map(c => `${c.name} | ${c.type} | ${c.km.toFixed(1)} km`));
+    }
     if (p.extra) lines.push("", `Extra request: ${p.extra}`);
     if (ctx.previous) {
         lines.push("", "Previous course (JSON):", JSON.stringify(ctx.previous), "", `Change it as follows and return the whole updated course: ${ctx.change}`);
@@ -394,19 +447,67 @@ async function courseBuildPrompt(ctx) {
     return lines.join("\n");
 }
 
+// A stop that is one of our own wishlist / visited places takes that row's coordinates and address (v463).
+// The AI makes up a plausible nearby address for them: 원조 소바공방 (문지동) came back in 봉명동, 4 km off,
+// with a "3 min walk", and Kakao has no hit for that name, so the stop also showed as unconfirmed.
+function courseNameKey(s) {
+    return (typeof placeSearchName === "function" ? placeSearchName(s) : String(s || "")).replace(/\s+/g, "").toLowerCase();
+}
+function courseOwnMatch(own, name, center) {
+    const want = courseNameKey(name);
+    if (want.length < 2) return null;
+    const near = own.filter(p => courseDistKm(center, p) <= COURSE_VERIFY_KM);
+    return near.find(p => courseNameKey(p.name) === want)
+        || near.find(p => {
+            const k = courseNameKey(p.name);
+            return Math.min(k.length, want.length) >= 3 && (k.includes(want) || want.includes(k));
+        }) || null;
+}
+
 // Look every stop up in Kakao Places near the area: take the real address/coordinates when found,
 // otherwise flag it so the card can say the location is unconfirmed.
-async function courseVerifyPlaces(places, center) {
-    if (!(await courseKakaoReady())) return places;
-    const LatLng = window.kakao.maps.LatLng;
+// "유성온천 족욕체험장" is Kakao's "유성온천공원 족욕체험장": every character of the shorter name, in order.
+function courseNameLike(a, b) {
+    const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+    if (s.length < 4) return false;
+    let i = 0;
+    for (const ch of l) if (ch === s[i]) i++;
+    return i === s.length && s.length / l.length >= 0.7;
+}
+
+async function courseVerifyPlaces(places, center, candidates) {
+    const cands = candidates || [];
+    let own = [];
+    try { own = (await db.places.toArray()).filter(p => p.isDeleted !== 1 && typeof p.lat === "number" && typeof p.lng === "number"); }
+    catch (_) { }
+    const kakaoOk = await courseKakaoReady();
+    const LatLng = kakaoOk ? window.kakao.maps.LatLng : null;
     return Promise.all(places.map(async (pl) => {
+        const mine = courseOwnMatch(own, pl.name, center);
+        if (mine) {
+            const visited = mine.isVisited === 1 || mine.isVisited === true || mine.isVisited === "1";
+            return Object.assign({}, pl, {
+                verified: true,
+                name: mine.name,
+                address: String(mine.notes || "").replace(/\s*-\s*AURA.*$/, "").replace(/^💡\s*메모:\s*/, "").trim() || pl.address,
+                lat: mine.lat, lng: mine.lng,
+                fromWishlist: !visited
+            });
+        }
+        const want = courseNameKey(pl.name);
+        const cand = cands.find(c => courseNameKey(c.name) === want);
+        if (cand) {
+            return Object.assign({}, pl, {
+                verified: true, name: cand.name, address: cand.address || pl.address,
+                lat: cand.lat, lng: cand.lng, kakaoUrl: cand.url
+            });
+        }
+        if (!kakaoOk) return pl;
         const anchor = (typeof pl.lat === "number" && typeof pl.lng === "number" && courseDistKm(center, pl) < COURSE_VERIFY_KM) ? pl : center;
         const hits = await courseKakaoKeyword(pl.name, { size: 5, location: new LatLng(anchor.lat, anchor.lng), radius: 20000 });
-        const norm = s => String(s || "").replace(/\s+/g, "").toLowerCase();
-        const want = norm(pl.name);
         const hit = hits.find(h => {
-            const n = norm(h.place_name);
-            return (n.includes(want) || want.includes(n)) && courseDistKm(center, { lat: +h.y, lng: +h.x }) <= COURSE_VERIFY_KM;
+            const n = courseNameKey(h.place_name);
+            return (n.includes(want) || want.includes(n) || courseNameLike(n, want)) && courseDistKm(center, { lat: +h.y, lng: +h.x }) <= COURSE_VERIFY_KM;
         });
         if (!hit) return Object.assign({}, pl, { verified: false });
         return Object.assign({}, pl, {
@@ -506,15 +607,15 @@ window.courseGenerate = async function(refineId) {
             catch (e) { console.warn("[Course] weather failed", e); weather = { none: true, failed: true }; }
         }
         courseProgress("✨ 코스 짜는 중…");
-        const near = await courseNearbyPlaces(center);
+        const [near, candidates] = await Promise.all([courseNearbyPlaces(center), courseKakaoCandidates(center, prefs)]);
         const prompt = await courseBuildPrompt({
-            prefs, date, weather, near, festivals: courseFestivalsOn(center, date),
+            prefs, date, weather, near, festivals: courseFestivalsOn(center, date), candidates,
             previous: base ? base.course : null, change
         });
-        const text = await callGeminiRaw(prompt, COURSE_SYSTEM, true);
+        const text = await callGeminiRaw(prompt, COURSE_SYSTEM, true, [], { thinking: "low", timeoutMs: 35000 });
         let course = courseNormalize(cleanAndParseJSON(text));
         courseProgress("🔎 장소 확인하는 중…");
-        course.places = await courseVerifyPlaces(course.places, center);
+        course.places = await courseVerifyPlaces(course.places, center, candidates);
         courseProgress("🚶 이동 시간 계산하는 중…");
         course.places = await courseAddLegs(course.places);
         const result = { id: `course-${Date.now()}`, date, center, weather, prefs, course, refinedFrom: base ? base.id : null };

@@ -2494,6 +2494,10 @@ async function getAvailableGeminiModels() {
 // { inlineData: { mimeType, data } } (the flash models all accept images).
 // opts.lite: try the -lite models first. For tiny one-line answers (명똑똑's replies) where a few seconds
 // matter more than depth; the full flash models stay behind them as fallbacks.
+// opts.thinking: "low" | "minimal" caps the 3.x flash models' hidden reasoning (thinkingLevel). The AI 플래너
+// spent ~2000 thought tokens (15–17s, right at the 20s timeout, so phones timed out and fell through
+// model after model); "low" answers the same course in ~6s. A model that rejects it is retried without.
+// opts.timeoutMs: per-model timeout (default 20s).
 async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = true, extraParts = [], opts = {}) {
     if (!geminiApiKey) throw new Error("Gemini API Key가 등록되지 않았습니다.");
 
@@ -2505,7 +2509,9 @@ async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = tr
     let candidateModels = [...new Set([...(lastOk ? [lastOk] : []), ...discovered, ...GEMINI_CANDIDATE_MODELS])];
     if (opts.lite) candidateModels = [...candidateModels.filter(m => /lite/.test(m)), ...candidateModels.filter(m => !/lite/.test(m))];
 
-    for (const modelName of candidateModels) {
+    const noThinking = new Set();   // models that answered 400 to thinkingConfig; retried once without it
+    for (let ci = 0; ci < candidateModels.length; ci++) {
+        const modelName = candidateModels[ci];
         try {
             const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${geminiApiKey}`;
             const parts = [];
@@ -2519,15 +2525,16 @@ async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = tr
                 contents: [{ parts: parts }]
             };
 
-            if (isJsonMode) {
-                requestBody.generationConfig = { responseMimeType: "application/json" };
-            }
+            const generationConfig = {};
+            if (isJsonMode) generationConfig.responseMimeType = "application/json";
+            if (opts.thinking && !noThinking.has(modelName)) generationConfig.thinkingConfig = { thinkingLevel: opts.thinking };
+            if (Object.keys(generationConfig).length) requestBody.generationConfig = generationConfig;
 
             // Same reasoning as the timeout in getAvailableGeminiModels() above: a stalled response
             // from one candidate model must not freeze the whole chat forever — it needs to time out
             // and fall through to the next candidate instead.
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 20000);
+            const timeoutId = setTimeout(() => controller.abort(), opts.timeoutMs || 20000);
             let response;
             try {
                 response = await fetch(url, {
@@ -2550,6 +2557,11 @@ async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = tr
             if (!response.ok) {
                 const errJson = await response.json().catch(() => ({}));
                 const errMsg = errJson.error?.message || `HTTP ${response.status}`;
+                if (response.status === 400 && opts.thinking && !noThinking.has(modelName) && /think/i.test(errMsg)) {
+                    noThinking.add(modelName);
+                    ci--;   // same model again, without thinkingConfig
+                    continue;
+                }
                 // 429/quota and 503/overload errors are per-model, not per-key — a model being
                 // exhausted or momentarily overloaded doesn't mean the others are too, so fall through
                 // to the next candidate instead of giving up. "High demand" / UNAVAILABLE is Google's
