@@ -142,6 +142,8 @@ without a Naver key configured.
 
 ## Tab layouts (v438+)
 
+All tabs scroll inside one `main.main-content`; `switchTab` keeps each tab's own scroll position (`tabScrollTops`, v465)
+and tapping the open tab scrolls it to the top.
 Every tab opens with a gradient hero card (`.tab-hero`, filled by its renderer) and a tools row (`.tab-search` +
 `.tab-round-btn`). 위시리스트 = one-line rows grouped 다가오는 약속 / 언젠가 / 지난 날짜 that open in place
 (`wishRowHtml`, open state in `wishOpenRows`). 다녀온 곳 = full-width photo cards grouped by month (two photos side by side, both comments; v446)

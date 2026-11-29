@@ -681,11 +681,11 @@ function studioRefSize(W, H) { return Math.sqrt(W * H); }
 const STUDIO_EMOJI_FONT = `"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
 
 const STUDIO_STICKER_SETS = [
-    { id: "love", name: "💖 하트", items: ["❤️", "🩷", "💕", "💖", "💗", "💘", "💝", "💞", "💓", "💌", "😍", "🥰", "😘", "💋", "🫶", "💑"] },
+    { id: "love", name: "💖 하트", items: ["❤️", "💟", "💕", "💖", "💗", "💘", "💝", "💞", "💓", "💌", "😍", "🥰", "😘", "💋", "🤟", "💑"] },
     { id: "sparkle", name: "✨ 반짝", items: ["✨", "⭐", "🌟", "💫", "🎀", "🌸", "🌷", "🌹", "🌼", "🦋", "🍀", "🌈", "☁️", "🌙", "☀️", "❄️"] },
-    { id: "face", name: "😆 표정", items: ["😆", "🤭", "😎", "🥳", "🤪", "😳", "🥺", "😚", "😋", "🙈", "😴", "🤩", "😇", "🫠", "😤", "👍"] },
+    { id: "face", name: "😆 표정", items: ["😆", "🤭", "😎", "🥳", "🤪", "😳", "🥺", "😚", "😋", "🙈", "😴", "🤩", "😇", "🥴", "😤", "👍"] },
     { id: "animal", name: "🐰 동물", items: ["🐶", "🐱", "🐰", "🐻", "🐼", "🐥", "🦊", "🐹", "🐨", "🐯", "🐧", "🐳", "🦄", "🐾", "🐣", "🐸"] },
-    { id: "date", name: "🍰 데이트", items: ["img:soju", "🍻", "🍺", "🍷", "🥂", "🍶", "🍰", "🎂", "🍓", "🍒", "🧋", "☕", "🍿", "🍦", "🍕", "🍣",
+    { id: "date", name: "🍰 데이트", items: ["img:soju", "🍻", "🍺", "🍷", "🥂", "🍶", "🍰", "🎂", "🍓", "🍒", "🥤", "☕", "🍿", "🍦", "🍕", "🍣",
         "🎡", "🎈", "🎁", "📸", "🎵", "🎬", "🎤", "🚗"] },
     { id: "bubble", name: "💬 말풍선", bubbles: true }
 ];
@@ -1284,7 +1284,7 @@ window.studioAiApplyTheme = async function(theme) {
         const res = await studioAiAnalyze();
         studioRenderControls(); // shows any new caption ideas
         if (!res.faces.length) {
-            studioAiSetStatus("얼굴을 찾지 못했어요. 얼굴이 크게 나온 사진으로 해보세요 🥲");
+            studioAiSetStatus("얼굴을 찾지 못했어요. 얼굴이 크게 나온 사진으로 해보세요 😢");
             return;
         }
         const canvas = document.getElementById("studio-preview");
@@ -1399,7 +1399,7 @@ window.studioMakeVideo = async function(mode = "normal") {
     if (studio.busy) return;
     if (studio.photos.length < 2) { showToast("움직이는 사진은 사진 2장 이상부터 만들 수 있어요", "warning"); return; }
     const mime = studioVideoMime();
-    if (!mime) { showToast("이 브라우저에서는 영상 만들기를 지원하지 않아요 🥲", "warning"); return; }
+    if (!mime) { showToast("이 브라우저에서는 영상 만들기를 지원하지 않아요 😢", "warning"); return; }
     const cfg = studioVideoTiming(mode, studio.photos.length);
     studio.busy = true;
     studioRenderControls();
@@ -2210,7 +2210,7 @@ window.studioSetReshape = async function(key, value) {
         for (const p of studio.photos) found += (await studioDetectFaces(p.src)).length;
         studioFaceStatus(found
             ? `얼굴 ${found}개를 찾았어요 (${((performance.now() - t0) / 1000).toFixed(1)}초) · 사진 밖으로 보내지 않아요`
-            : "얼굴을 찾지 못했어요. 얼굴이 크게 나온 사진에서 써보세요 🥲");
+            : "얼굴을 찾지 못했어요. 얼굴이 크게 나온 사진에서 써보세요 😢");
     } catch (e) {
         console.error("[Studio face]", e);
         studioFaceStatus("얼굴 보정을 불러오지 못했어요: " + (e && e.message ? e.message : e));
@@ -2403,7 +2403,7 @@ window.studioSetBgSwap = async function(key, value) {
             const withPeople = masks.filter(m => m.coverage > 0.01).length;
             studioBgStatus(withPeople
                 ? `사진 ${withPeople}장에서 사람을 찾았어요 (${((performance.now() - t0) / 1000).toFixed(1)}초) · 사진 밖으로 보내지 않아요`
-                : "사람을 찾지 못했어요. 사람이 크게 나온 사진에서 써보세요 🥲");
+                : "사람을 찾지 못했어요. 사람이 크게 나온 사진에서 써보세요 😢");
         } catch (e) {
             console.error("[Studio bg]", e);
             studioBgStatus("배경 바꾸기를 불러오지 못했어요: " + (e && e.message ? e.message : e));

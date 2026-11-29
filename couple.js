@@ -644,7 +644,8 @@ function coupleScheduleBlink() {
         const state = wrap && wrap.dataset.state;
         if (img && stage > 0 && (state === "idle" || (stage !== 4 && state !== "sleepy")) && Date.now() > coupleOneShotUntil) {
             img.src = coupleSprite(stage, state, true);
-            setTimeout(() => { if (img.isConnected) img.src = coupleSprite(stage, state, false); }, 160);
+            // A reaction may have started during the blink; it owns the sprite then.
+            setTimeout(() => { if (img.isConnected && Date.now() > coupleOneShotUntil) img.src = coupleSprite(stage, state, false); }, 160);
         }
         const sw = document.getElementById("couple-sib"), si = document.getElementById("couple-sib-img");
         if (sw && si && sw.dataset.state !== "sleepy" && Math.random() < 0.6) {
@@ -652,7 +653,10 @@ function coupleScheduleBlink() {
             setTimeout(() => {
                 if (!si.isConnected || sw.classList.contains("pet-love") || sw.classList.contains("pet-dance") || sw.classList.contains("pet-walk") || sw.classList.contains("pet-wave")) return;
                 si.src = coupleSprite(ss, "idle", true, true);
-                setTimeout(() => { if (si.isConnected) si.src = coupleSprite(ss, "idle", false, true); }, 160);
+                setTimeout(() => {
+                    if (!si.isConnected || ["pet-love", "pet-dance", "pet-walk", "pet-wave"].some(c => sw.classList.contains(c))) return;
+                    si.src = coupleSprite(ss, "idle", false, true);
+                }, 160);
             }, 300 + Math.random() * 900);
         }
         coupleScheduleBlink();
@@ -1176,7 +1180,7 @@ const COUPLE_BADGES = [
     { id: "d100", icon: "💯", name: "100일", desc: "사귄 지 100일", stat: "days", goal: 100 },
     { id: "d365", icon: "💍", name: "1주년", desc: "사귄 지 1년", stat: "days", goal: 365 },
     // v415 (together.js)
-    { id: "bucket1", icon: "🪣", name: "첫 버킷 달성", desc: "버킷리스트 하나 이루기", stat: "bucketDone", goal: 1 },
+    { id: "bucket1", icon: "🎯", name: "첫 버킷 달성", desc: "버킷리스트 하나 이루기", stat: "bucketDone", goal: 1 },
     { id: "bucket10", icon: "🌠", name: "버킷 헌터", desc: "버킷리스트 10개 이루기", stat: "bucketDone", goal: 10 },
     { id: "bucket30", icon: "📜", name: "꿈 부자", desc: "버킷리스트에 30개 담기", stat: "bucketAll", goal: 30 },
     { id: "manual", icon: "📖", name: "서로 사용법 마스터", desc: "둘 다 사용 설명서 10칸 이상 채우기", stat: "manualBoth", goal: 1 }

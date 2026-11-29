@@ -1038,7 +1038,12 @@ const AURA_TAB_ORDER = ["dashboard", "wishlist", "visited", "gallery", "ai-plann
     }, { passive: true });
 })();
 
+// Each tab keeps its own scroll position: all tabs share one scrolling <main>, so without this a tab
+// opened at wherever the previous one had been scrolled to (mid-settings after a long 다녀온 곳).
+const tabScrollTops = {};
 function switchTab(tabId) {
+    const scroller = document.querySelector("main.main-content");
+    if (scroller && currentActiveTab && currentActiveTab !== tabId) tabScrollTops[currentActiveTab] = scroller.scrollTop;
     document.querySelectorAll(".nav-menu .nav-item, .mobile-bottom-nav .mobile-nav-item").forEach(el => el.classList.remove("active"));
     document.querySelectorAll(".tab-pane").forEach(el => el.classList.remove("active"));
     
@@ -1046,7 +1051,11 @@ function switchTab(tabId) {
     
     const tabPane = document.getElementById(`tab-${tabId}`);
     if (tabPane) tabPane.classList.add("active");
-    
+    if (scroller) {
+        if (currentActiveTab === tabId) scroller.scrollTo({ top: 0, behavior: "smooth" }); // tapping the open tab again
+        else scroller.scrollTop = tabScrollTops[tabId] || 0;
+    }
+
     currentActiveTab = tabId;
     
     // Page Title Update
@@ -1448,6 +1457,7 @@ function auraPinSvg(isVisited) {
     return `<svg width="${AURA_PIN_W}" height="${AURA_PIN_H}" viewBox="0 0 30 42" style="display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.22));"><path d="M15 41 C15 41 3 25 3 15 A12 12 0 0 1 27 15 C27 25 15 41 15 41 Z" fill="${fill}" stroke="${stroke}" stroke-width="1.3"/>${mark}</svg>`;
 }
 
+const markerGeocodeTried = new Set();
 async function updateMapMarkers() {
     if (!map) return;
     const places = await getPlaces();
@@ -1466,8 +1476,12 @@ async function updateMapMarkers() {
         }
 
         if (!place.lat || !place.lng || (place.lat > 45 || place.lat < 30 || place.lng > 135 || place.lng < 120)) {
-            const searchAddr = place.notes || place.address || place.name || "";
-            if (searchAddr && isNaverMapActive) {
+            const searchAddr = place.notes || place.address || placeSearchName(place.name || "");
+            // Once per place and query per page load: a place saved without a location ("목록에 없어요")
+            // used to be looked up again on every marker refresh, holding the pins back each time.
+            const tryKey = `${place.id}|${searchAddr}`;
+            if (searchAddr && isNaverMapActive && !markerGeocodeTried.has(tryKey)) {
+                markerGeocodeTried.add(tryKey);
                 const refined = await refineCoordinatesViaNaverGeocoder(searchAddr);
                 if (refined) {
                     place.lat = refined.lat;
@@ -7967,17 +7981,32 @@ function updateGallerySliderUI() {
     if (commEl) commEl.innerHTML = activePlaceInfo.place ? visitedBubbleHtml(activePlaceInfo.place, "A") + visitedBubbleHtml(activePlaceInfo.place, "B") : "";
 
     if (thumbsContainer) {
-        thumbsContainer.innerHTML = "";
         if (activeGalleryPhotos.length > 1) {
             thumbsContainer.style.display = "flex";
-            activeGalleryPhotos.forEach((imgSrc, idx) => {
-                const thumb = document.createElement("img");
-                thumb.src = imgSrc;
-                thumb.className = `gallery-slider-thumb ${idx === activePhotoIndex ? 'active' : ''}`;
-                thumb.onclick = () => selectGallerySliderImage(idx);
-                thumbsContainer.appendChild(thumb);
-            });
+            // Rebuild only when the photo list changed; a step to the next photo just moves the highlight,
+            // so 60 base64 thumbnails aren't re-decoded on every arrow tap.
+            const thumbs = thumbsContainer.children;
+            const same = thumbs.length === activeGalleryPhotos.length
+                && activeGalleryPhotos.every((src, i) => thumbs[i].getAttribute("src") === src);
+            if (!same) {
+                thumbsContainer.innerHTML = "";
+                activeGalleryPhotos.forEach((imgSrc, idx) => {
+                    const thumb = document.createElement("img");
+                    thumb.src = imgSrc;
+                    thumb.className = "gallery-slider-thumb";
+                    thumb.onclick = () => selectGallerySliderImage(idx);
+                    thumbsContainer.appendChild(thumb);
+                });
+            }
+            [...thumbsContainer.children].forEach((t, i) => t.classList.toggle("active", i === activePhotoIndex));
+            const act = thumbsContainer.children[activePhotoIndex];
+            if (act) {
+                const box = thumbsContainer.getBoundingClientRect(), r = act.getBoundingClientRect();
+                const left = thumbsContainer.scrollLeft + (r.left - box.left) - (box.width - r.width) / 2;
+                thumbsContainer.scrollTo({ left: Math.max(0, left), behavior: same ? "smooth" : "auto" });
+            }
         } else {
+            thumbsContainer.innerHTML = "";
             thumbsContainer.style.display = "none";
         }
     }
@@ -8609,7 +8638,7 @@ async function runRecoveryMode() {
     panel.style.cssText = "position:fixed;inset:0;overflow:auto;background:#fff7f9;color:#333;z-index:5000;padding:14px 14px 90px;font:14px/1.5 -apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif";
     const btn = "border:1px solid #ff6584;background:#fff;color:#e0396c;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:700;margin:4px 6px 0 0";
     panel.innerHTML = `
-        <h2 style="margin:0 0 6px;font-size:18px">🛟 복구 모드</h2>
+        <h2 style="margin:0 0 6px;font-size:18px">🧰 복구 모드</h2>
         <div style="background:#fff;border:1px solid #ffd0da;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px">
             이 화면에서는 <b>클라우드에서 아무것도 받아오지 않고</b>, 이 기기에 저장된 내용도 지우거나 바꾸지 않아요.<br>
             이 기기에 남아 있는 장소를 확인하고, 필요한 것만 클라우드로 올릴 수 있어요.<br>

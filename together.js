@@ -1,4 +1,4 @@
-// together.js — 🪣 우리의 버킷리스트 and 📖 서로 사용 설명서 (the two tiles under the dashboard stats).
+// together.js — 🎯 우리의 버킷리스트 and 📖 서로 사용 설명서 (the two tiles under the dashboard stats).
 //
 // Loaded as a plain script after couple.js and shares its globals: couple (who "me" is, the pet's
 // birth time, couple.versions), coupleUrl, coupleName, coupleOther, coupleChooseMe, coupleRender,
@@ -340,7 +340,7 @@ window.togetherAddItem = async function(text, emoji) {
     try {
         await togetherFetch(`bucket/${id}`, "PUT", item);
         await togetherBump("bucket");
-        showToast(`🪣 '${t}' 담았어요`, "success");
+        showToast(`🎯 '${t}' 담았어요`, "success");
     } catch (e) {
         delete together.bucket[id];
         togetherSaveCache();

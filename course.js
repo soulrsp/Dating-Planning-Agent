@@ -536,6 +536,14 @@ async function courseAddLegs(places) {
     });
     return out;
 }
+// The AI's own "도보 3분" is a guess that often disagrees with the distance we measured between the two
+// stops (a 1.7km leg showed "도보 31분" over "도보 3분"). With a measured leg, drop a bare duration and keep
+// only a note that says something else ("버스 102번", "택시 추천").
+function courseMoveNote(move, leg) {
+    const m = String(move || "").trim();
+    if (!leg) return m;
+    return /^(?:(?:도보|걸어서|차|자차|차로|택시)\s*(?:약\s*)?\d+\s*분\s*(?:거리|이동)?[.,]?\s*)+$/.test(m) ? "" : m;
+}
 function courseLegText(leg) {
     if (!leg) return "";
     const parts = [];
@@ -693,7 +701,12 @@ function courseResultHtml(r) {
                     <button type="button" class="couple-link" onclick="courseSavePlaces('${r.id}', ${i})">💖 위시리스트</button>
                     ${kakao ? `<a class="couple-link" href="${escapeHtml(kakao)}" target="_blank" rel="noopener">카카오맵 ↗</a>` : ""}
                 </div>
-                ${(p.move || p.leg) && i < c.places.length - 1 ? `<div class="course-move">↓ ${p.leg ? `<b class="course-leg">${escapeHtml(courseLegText(p.leg))}</b>` : ""}${p.leg && p.move ? "<br>" : ""}${escapeHtml(p.move)}</div>` : ""}
+                ${(() => {
+                    if (i >= c.places.length - 1) return "";
+                    const move = courseMoveNote(p.move, p.leg);
+                    if (!move && !p.leg) return "";
+                    return `<div class="course-move">↓ ${p.leg ? `<b class="course-leg">${escapeHtml(courseLegText(p.leg))}</b>` : ""}${p.leg && move ? "<br>" : ""}${escapeHtml(move)}</div>`;
+                })()}
             </div>
         </li>`;
     }).join("");
