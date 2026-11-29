@@ -146,7 +146,10 @@ Every tab opens with a gradient hero card (`.tab-hero`, filled by its renderer) 
 `.tab-round-btn`). 위시리스트 = one-line rows grouped 다가오는 약속 / 언젠가 / 지난 날짜 that open in place
 (`wishRowHtml`, open state in `wishOpenRows`). 다녀온 곳 = full-width photo cards grouped by month (two photos side by side, both comments; v446)
 (`visitedCardHtml`). 갤러리 = [추억 앨범 | 꾸민 사진] segments (`setGallerySeg`, per device) with photos grouped by
-place. AI 플래너 = four tiles that open one field each (`coursePlan.openField`). Place photos open as a bottom
+place. Saving to 다녀온 곳 (v464): the add sheet has a [가고 싶은 곳 | 다녀온 곳] segment (`setAddPlaceMode`; the visited
+tab's ＋ opens it in visited mode) and the love map search's 📸 button opens the same name/date modal as 💖 in visited mode
+(`openMapQuickSave`). Both go through `saveVisitedPlace`: a same-name wishlist row becomes the visit (cloud nodes are keyed
+by name), a same-name visited row is refused, then the visit log (both comments + photos) opens. AI 플래너 = four tiles that open one field each (`coursePlan.openField`). Place photos open as a bottom
 sheet (`#modal-gallery-slider`, still driven by `openGallerySliderModal` / `updateGallerySliderUI`). Shared helpers:
 `placeCategoryLook` (emoji, tint, Korean label), `shortPlaceDate`, `placeRegion`.
 

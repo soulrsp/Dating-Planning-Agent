@@ -82,7 +82,7 @@
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     
     <!-- Style CSS -->
-    <link rel="stylesheet" href="style.css?v=20261128_v463">
+    <link rel="stylesheet" href="style.css?v=20261128_v464">
     
     <!-- Dexie.js for IndexedDB -->
     <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.js"></script>
@@ -385,6 +385,7 @@
                 <div class="tab-hero tg-blue" id="visited-hero"></div>
                 <div class="tab-tools">
                     <div class="tab-search"><i data-lucide="search"></i><input type="text" placeholder="장소·후기 검색" id="visited-search-input"></div>
+                    <button type="button" class="tab-round-btn is-primary" onclick="openAddPlaceModal('visited')" title="다녀온 곳 추가" aria-label="다녀온 곳 추가"><i data-lucide="plus"></i></button>
                 </div>
                 <div id="visited-list-container" class="vs-groups"></div>
             </section>
@@ -597,8 +598,13 @@
         <div class="ps-sheet add-sheet">
             <div class="ps-grab"></div>
             <div class="ps-head">
-                <div class="ps-title"><h4 class="add-title">💗 가고 싶은 곳 추가</h4><div class="ps-meta">이름을 적고 아래 목록에서 맞는 곳을 골라요</div></div>
+                <div class="ps-title"><h4 class="add-title" id="add-title">💗 가고 싶은 곳 추가</h4><div class="ps-meta">이름을 적고 아래 목록에서 맞는 곳을 골라요</div></div>
                 <button type="button" class="ps-x" id="btn-close-modal" aria-label="닫기"><i data-lucide="x"></i></button>
+            </div>
+            <!-- v464: the same sheet saves straight to 다녀온 곳 (date of the visit, then the photo/comment log) -->
+            <div class="tab-seg add-mode-seg" id="add-mode-seg">
+                <button type="button" data-mode="wish" class="is-on" onclick="setAddPlaceMode('wish')">💗 가고 싶은 곳</button>
+                <button type="button" data-mode="visited" onclick="setAddPlaceMode('visited')">📸 다녀온 곳</button>
             </div>
             <form id="form-place-add" class="add-form">
                 <input type="text" id="add-place-name" class="add-name" placeholder="장소 이름 (예: 어니언 성수)" required autocomplete="off">
@@ -620,7 +626,7 @@
                 </select>
                 <input type="text" id="add-place-custom-category" class="add-input" placeholder="종류 직접 입력 (예: 보드게임, 피크닉)" style="display:none;">
 
-                <div class="add-label">언제</div>
+                <div class="add-label" id="add-when-label">언제</div>
                 <div class="add-chips" id="add-when-chips">
                     <button type="button" data-v="undated" class="is-on">날짜 미정</button>
                     <button type="button" data-v="dated">📅 날짜 정하기</button>
@@ -632,8 +638,10 @@
                     <input type="date" id="add-place-end-date" class="add-input" oninput="handleDateRangeEndInput('add')">
                 </div>
 
-                <div class="add-label">메모 <small>(선택 · 내 한마디로 저장돼요)</small></div>
-                <textarea id="add-place-notes" class="add-input" rows="2" placeholder="예: 시그니처 케이크 꼭 먹기!"></textarea>
+                <div id="add-memo-wrap">
+                    <div class="add-label">메모 <small>(선택 · 내 한마디로 저장돼요)</small></div>
+                    <textarea id="add-place-notes" class="add-input" rows="2" placeholder="예: 시그니처 케이크 꼭 먹기!"></textarea>
+                </div>
 
                 <button type="button" class="add-more" id="add-link-toggle" onclick="this.classList.add('hidden'); document.getElementById('add-link-row').classList.remove('hidden')">＋ 지도 링크 붙이기</button>
                 <div class="hidden" id="add-link-row">
@@ -1214,7 +1222,7 @@
     <div class="modal-overlay" id="modal-wishlist-quickdate">
         <div class="modal-card" style="max-width: 420px;">
             <div class="modal-header">
-                <h3>💖 위시리스트에 담기</h3>
+                <h3 id="wishlistq-title">💖 위시리스트에 담기</h3>
                 <button class="modal-close" onclick="closeWishlistQuickDateModal()"><i data-lucide="x"></i></button>
             </div>
             <div class="modal-body">
@@ -1225,8 +1233,8 @@
                 </div>
                 <div class="form-group">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                        <label for="wishlistq-place-date" style="margin:0;">방문 예정 날짜</label>
-                        <label style="font-size:0.72rem; display:inline-flex; align-items:center; gap:4px; cursor:pointer; color:var(--color-primary); font-weight:700;">
+                        <label for="wishlistq-place-date" id="wishlistq-date-label" style="margin:0;">방문 예정 날짜</label>
+                        <label id="wishlistq-undated-wrap" style="font-size:0.72rem; display:inline-flex; align-items:center; gap:4px; cursor:pointer; color:var(--color-primary); font-weight:700;">
                             <input type="checkbox" id="wishlistq-place-undated" onchange="toggleUndatedDate('wishlistq')"> 📅 날짜 미정
                         </label>
                     </div>
@@ -1240,7 +1248,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeWishlistQuickDateModal()">취소</button>
-                <button type="button" class="btn btn-primary" onclick="confirmWishlistQuickDate()">보관함에 쏙</button>
+                <button type="button" class="btn btn-primary" id="wishlistq-confirm" onclick="confirmWishlistQuickDate()">보관함에 쏙</button>
             </div>
         </div>
     </div>
@@ -1315,22 +1323,22 @@
     </nav>
 
     <!-- App Logic Script -->
-    <script src="app.js?v=20261128_v463"></script>
+    <script src="app.js?v=20261128_v464"></script>
     <!-- 사진 꾸미기 (Photo Studio). Must load after app.js: it uses app.js globals. -->
-    <script src="studio.js?v=20261128_v463"></script>
+    <script src="studio.js?v=20261128_v464"></script>
     <!-- 오늘의 우리 (mood / daily question / character / badges). Loads after app.js too. -->
-    <script src="couple.js?v=20261128_v463"></script>
+    <script src="couple.js?v=20261128_v464"></script>
     <!-- 버킷리스트 · 서로 사용 설명서 — after couple.js, whose state it reads -->
-    <script src="together.js?v=20261128_v463"></script>
-    <script src="meals.js?v=20261128_v463"></script>
+    <script src="together.js?v=20261128_v464"></script>
+    <script src="meals.js?v=20261128_v464"></script>
     <!-- 날씨 맞춤 AI 데이트 코스 (the AI 플래너 tab) -->
-    <script src="course.js?v=20261128_v463"></script>
+    <script src="course.js?v=20261128_v464"></script>
 
     <!-- Service Worker Registration for PWA Mobile App Support & Auto Cache Purging -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js?v=20261128_v463').catch(err => console.log('Service Worker registration failed:', err));
+                navigator.serviceWorker.register('./sw.js?v=20261128_v464').catch(err => console.log('Service Worker registration failed:', err));
             });
         }
     </script>

@@ -2805,19 +2805,30 @@ window.copyNaverMapUrl = function(encoded) {
 // Opens a small date picker first so the visit date is set at add time, instead of always
 // stamping "today" and requiring a separate edit afterward to fix it.
 let pendingWishlistQuickSaveData = null;
-window.saveMapSearchResult = function(encoded) {
+let pendingQuickSaveMode = "wish";   // v464: the same little modal also records a visit ("visited")
+function openMapQuickSave(encoded, mode) {
     pendingWishlistQuickSaveData = JSON.parse(decodeURIComponent(encoded));
+    pendingQuickSaveMode = mode === "visited" ? "visited" : "wish";
+    const visited = pendingQuickSaveMode === "visited";
     // v450: the name is editable before saving ("빌라드파티엔" → "빌라드파티엔 - 동완쌤 결혼식").
     const nameEl = document.getElementById("wishlistq-place-name");
     if (nameEl) nameEl.value = pendingWishlistQuickSaveData.name || "";
     const origEl = document.getElementById("wishlistq-place-orig");
-    if (origEl) origEl.textContent = `검색된 이름: ${pendingWishlistQuickSaveData.name || ""} · 약속 이름처럼 바꿔도 돼요`;
+    if (origEl) origEl.textContent = `검색된 이름: ${pendingWishlistQuickSaveData.name || ""} · ${visited ? "알아보기 쉬운 이름으로 바꿔도 돼요" : "약속 이름처럼 바꿔도 돼요"}`;
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setText("wishlistq-title", visited ? "📸 다녀온 곳에 기록" : "💖 위시리스트에 담기");
+    setText("wishlistq-date-label", visited ? "다녀온 날짜" : "방문 예정 날짜");
+    setText("wishlistq-confirm", visited ? "다음: 한마디·사진" : "보관함에 쏙");
+    const undatedWrap = document.getElementById("wishlistq-undated-wrap");
+    if (undatedWrap) undatedWrap.style.display = visited ? "none" : "inline-flex";
     emojiFieldReset("wishlistq-place-name");
     emojiSetCategory("wishlistq-place-name", pendingWishlistQuickSaveData.kakaoCategory || "", pendingWishlistQuickSaveData.name || "");
     applyDateFieldState("wishlistq", new Date().toISOString());
     const modal = document.getElementById("modal-wishlist-quickdate");
     if (modal) modal.classList.add("active");
-};
+}
+window.saveMapSearchResult = function(encoded) { openMapQuickSave(encoded, "wish"); };
+window.saveMapSearchResultVisited = function(encoded) { openMapQuickSave(encoded, "visited"); };
 
 window.closeWishlistQuickDateModal = function() {
     const modal = document.getElementById("modal-wishlist-quickdate");
@@ -2833,6 +2844,8 @@ window.confirmWishlistQuickDate = async function() {
         showToast("종료일은 시작일보다 빠를 수 없습니다.", "danger");
         return;
     }
+    const visited = pendingQuickSaveMode === "visited";
+    if (visited && visitDateProblem(chosenDate)) { showToast(visitDateProblem(chosenDate), "warning"); return; }
     const nameEl = document.getElementById("wishlistq-place-name");
     const typedName = nameEl ? nameEl.value.trim() : "";
     const modal = document.getElementById("modal-wishlist-quickdate");
@@ -2841,27 +2854,32 @@ window.confirmWishlistQuickDate = async function() {
     if (!data) return;
     // Keep the searched name for the Naver map link; the saved place takes the typed one.
     if (typedName && typedName !== data.name) data = { ...data, searchName: data.name, name: typedName };
-    await finalizeSaveMapSearchResultToWishlist(data, chosenDate, chosenEndDate);
+    if (visited) await finalizeSaveMapSearchResultVisited(data, chosenDate, chosenEndDate);
+    else await finalizeSaveMapSearchResultToWishlist(data, chosenDate, chosenEndDate);
 };
+
+// Refine a search hit's coordinates via the Naver Geocoder for building-level precision.
+async function refinedSearchCoords(data) {
+    let lat = data.lat, lng = data.lng;
+    if (data.address) {
+        const refined = await refineCoordinatesViaNaverGeocoder(data.address);
+        // Geocoder can mismatch a road name to a same-named road in another city — a refined
+        // result that lands far from the original marker is more likely a bad match than a
+        // genuine precision correction, so discard it and keep the original coordinates.
+        if (refined && calculateDistanceKm(data.lat, data.lng, refined.lat, refined.lng) < 20) {
+            lat = refined.lat;
+            lng = refined.lng;
+            console.log(`[Save Refine] ${data.name}: (${data.lat},${data.lng}) → Naver Geocoder (${lat},${lng})`);
+        } else if (refined) {
+            console.warn(`[Save Refine] Rejected implausible refine for ${data.name}: original (${data.lat},${data.lng}) vs refined (${refined.lat},${refined.lng})`);
+        }
+    }
+    return { lat, lng };
+}
 
 async function finalizeSaveMapSearchResultToWishlist(data, chosenDate, chosenEndDate) {
     try {
-        // Refine coordinates via Naver Geocoder for building-level precision
-        let saveLat = data.lat;
-        let saveLng = data.lng;
-        if (data.address) {
-            const refined = await refineCoordinatesViaNaverGeocoder(data.address);
-            // Geocoder can mismatch a road name to a same-named road in another city — a refined
-            // result that lands far from the original marker is more likely a bad match than a
-            // genuine precision correction, so discard it and keep the original coordinates.
-            if (refined && calculateDistanceKm(data.lat, data.lng, refined.lat, refined.lng) < 20) {
-                saveLat = refined.lat;
-                saveLng = refined.lng;
-                console.log(`[Save Refine] ${data.name}: (${data.lat},${data.lng}) → Naver Geocoder (${saveLat},${saveLng})`);
-            } else if (refined) {
-                console.warn(`[Save Refine] Rejected implausible refine for ${data.name}: original (${data.lat},${data.lng}) vs refined (${refined.lat},${refined.lng})`);
-            }
-        }
+        const { lat: saveLat, lng: saveLng } = await refinedSearchCoords(data);
 
         const naverUrl = `https://map.naver.com/v5/search/${encodeURIComponent(placeSearchName(data.searchName || data.name))}?c=${saveLat},${saveLng},15,0,0,0,dh`;
         // "Duplicate" only means an active (non-tombstoned) entry for this place on the SAME chosen
@@ -2905,80 +2923,76 @@ async function finalizeSaveMapSearchResultToWishlist(data, chosenDate, chosenEnd
     }
 };
 
-// Save search result directly to Visited Places (with Naver Geocoder coordinate refinement)
-window.saveMapSearchResultVisited = async function(encoded) {
-    const data = JSON.parse(decodeURIComponent(encoded));
+// Love map search → 다녀온 곳 (v464: after the name/date modal; it used to save at once, dated today, with
+// a canned review line).
+async function finalizeSaveMapSearchResultVisited(data, chosenDate, chosenEndDate) {
     try {
-        // Refine coordinates via Naver Geocoder for building-level precision
-        let saveLat = data.lat;
-        let saveLng = data.lng;
-        if (data.address) {
-            const refined = await refineCoordinatesViaNaverGeocoder(data.address);
-            // Geocoder can mismatch a road name to a same-named road in another city — a refined
-            // result that lands far from the original marker is more likely a bad match than a
-            // genuine precision correction, so discard it and keep the original coordinates.
-            if (refined && calculateDistanceKm(data.lat, data.lng, refined.lat, refined.lng) < 20) {
-                saveLat = refined.lat;
-                saveLng = refined.lng;
-                console.log(`[Save Refine] ${data.name}: (${data.lat},${data.lng}) → Naver Geocoder (${saveLat},${saveLng})`);
-            } else if (refined) {
-                console.warn(`[Save Refine] Rejected implausible refine for ${data.name}: original (${data.lat},${data.lng}) vs refined (${refined.lat},${refined.lng})`);
-            }
-        }
-
-        const naverUrl = `https://map.naver.com/v5/search/${encodeURIComponent(data.name)}?c=${saveLat},${saveLng},15,0,0,0,dh`;
-        // Deleted places are kept as tombstones (isDeleted:1), not removed — exclude them here so a
-        // re-added place after deletion isn't mistaken for an existing wishlist/visited entry.
-        const existing = await db.places.where("name").equalsIgnoreCase(data.name)
-            .and(p => p.isDeleted !== 1 && p.isVisited !== -1).first();
-        if (existing) {
-            if (existing.isVisited === 1) {
-                showToast(`'${data.name}'은(는) 이미 다녀온 곳에 등록되어 있습니다! 📸`, "info");
-                clearSearchMarkers();
-                return;
-            } else {
-                await db.places.update(existing.id, {
-                    isVisited: 1,
-                    review: "러브맵을 통해 함께 다녀온 추천 데이트 장소! 📸",
-                    url: existing.url || naverUrl,
-                    lat: saveLat,
-                    lng: saveLng
-                });
-                showToast(`'${data.name}'을(를) 다녀온 곳으로 변경 완료했습니다! 📸`, "success");
-                clearSearchMarkers();
-                await updateDashboardStats();
-                await renderPlacesList();
-                updateMapMarkers();
-                triggerSyncUpload(existing.id);
-                return;
-            }
-        }
-
-        const newVisitedId = await db.places.add({
-            name: data.name,
-            category: data.category || "Restaurant",
-            url: naverUrl,
-            lat: saveLat,
-            lng: saveLng,
-            priority: "medium",
-            notes: `${data.address || ''} - AURA 러브맵 다녀온 곳 📸`.trim(),
-            isVisited: 1,
-            review: "러브맵을 통해 함께 다녀온 추천 데이트 장소! 📸",
-            peopleCount: 2,
-            photo: "",
-            createdAt: new Date().toISOString()
-        });
-
-        showToast(`'${data.name}'을(를) 함께 다녀온 곳에 기록했습니다! 📸`, "success");
+        const { lat, lng } = await refinedSearchCoords(data);
+        const url = `https://map.naver.com/v5/search/${encodeURIComponent(placeSearchName(data.searchName || data.name))}?c=${lat},${lng},15,0,0,0,dh`;
         clearSearchMarkers();
-        await updateDashboardStats();
-        await renderPlacesList();
-        updateMapMarkers();
-        triggerSyncUpload(newVisitedId);
-    } catch(err) {
+        await saveVisitedPlace({
+            name: data.name, category: data.category || "Restaurant", url, lat, lng,
+            address: data.address || "", date: chosenDate, endDate: chosenEndDate
+        });
+    } catch (err) {
         showToast("다녀온 곳 저장 실패: " + err.message, "danger");
     }
-};
+}
+
+// "" when a visit date is fine, else why not.
+function visitDateProblem(date) {
+    if (!date) return "다녀온 날짜를 골라 주세요 📅";
+    if (toLocalDateKey(date) > toLocalDateKey(Date.now())) return "다녀온 날짜가 오늘 이후예요. 날짜를 확인해 주세요";
+    return "";
+}
+
+// Saves a visit from the add sheet or the love map search (v464), then opens the visit log for both
+// comments and photos. A place's cloud node is keyed by its name (places/{nameKey}), so a wishlist entry
+// with the same name becomes this visit instead of a second row, and one already in 다녀온 곳 isn't
+// added twice. Converting writes only the fields it changes (triggerSyncUpload with a field list).
+async function saveVisitedPlace(d) {
+    const existing = await db.places.where("name").equalsIgnoreCase(d.name)
+        .and(p => p.isDeleted !== 1 && p.isVisited !== -1).first();
+    if (existing && existing.isVisited === 1) {
+        showToast(`'${d.name}'은(는) 이미 다녀온 곳에 있어요. 그 카드에서 사진을 더해 주세요 📸`, "info");
+        return null;
+    }
+    let id;
+    if (existing) {
+        const upd = { isVisited: 1, createdAt: d.date, endDate: d.endDate || null };
+        if (typeof existing.lat !== "number" && typeof d.lat === "number") { upd.lat = d.lat; upd.lng = d.lng; }
+        if (!existing.url && d.url) upd.url = d.url;
+        const oldAddr = String(existing.notes || "").trim();
+        if ((!oldAddr || oldAddr === MANUAL_PIN_PLACEHOLDER) && d.address) upd.notes = d.address;
+        await db.places.update(existing.id, upd);
+        id = existing.id;
+        triggerSyncUpload(id, Object.keys(upd));
+        showToast(`위시리스트의 '${d.name}'을(를) 다녀온 곳으로 옮겼어요 📸`, "success");
+    } else {
+        id = await db.places.add({
+            name: d.name,
+            category: d.category || "Other",
+            url: d.url || "",
+            lat: typeof d.lat === "number" ? d.lat : null,
+            lng: typeof d.lng === "number" ? d.lng : null,
+            priority: "medium",
+            notes: d.address || "",
+            isVisited: 1,
+            review: "",
+            peopleCount: 2,
+            photo: "",
+            createdAt: d.date,
+            endDate: d.endDate || null
+        });
+        triggerSyncUpload(id);
+        showToast(`'${d.name}'을(를) 다녀온 곳에 기록했어요 📸`, "success");
+    }
+    await updateDashboardStats();
+    await renderPlacesList();
+    updateMapMarkers();
+    openVisitModal(id, d.name);
+    return id;
+}
 
 // 7. Coordinates Parser from pasted URLs
 function handleMapUrlInput(e) {
@@ -3144,7 +3158,31 @@ document.addEventListener("click", e => {
     addHitsRender();
 });
 
-function openAddPlaceModal() {
+// v464: the add sheet saves to 가고 싶은 곳 (wish) or 다녀온 곳 (visited); the visited tab's ＋ opens it in that mode.
+let addPlaceMode = "wish";
+function addSubmitLabel() { return addPlaceMode === "visited" ? "📸 기록하기" : "💗 담기"; }
+window.setAddPlaceMode = function(mode) {
+    addPlaceMode = mode === "visited" ? "visited" : "wish";
+    const visited = addPlaceMode === "visited";
+    document.querySelectorAll("#add-mode-seg button").forEach(b => b.classList.toggle("is-on", b.dataset.mode === addPlaceMode));
+    const title = document.getElementById("add-title");
+    if (title) title.textContent = visited ? "📸 다녀온 곳 추가" : "💗 가고 싶은 곳 추가";
+    const whenLabel = document.getElementById("add-when-label");
+    if (whenLabel) whenLabel.textContent = visited ? "다녀온 날" : "언제";
+    document.getElementById("add-when-chips")?.classList.toggle("hidden", visited);
+    document.getElementById("add-memo-wrap")?.classList.toggle("hidden", visited);   // the visit log asks for both comments next
+    const btn = document.getElementById("btn-add-submit");
+    if (btn && !btn.disabled) btn.textContent = addSubmitLabel();
+    if (visited) {
+        const cb = document.getElementById("add-place-undated");
+        if (cb) cb.checked = false;
+        if (!document.getElementById("add-place-date").value) applyDateFieldState("add", Date.now());
+        else window.toggleUndatedDate("add");
+    }
+    addSheetSync();
+};
+
+function openAddPlaceModal(mode) {
     document.getElementById("modal-place-add").classList.add("active");
     addHitsReset();
     addHits.catTouched = false;
@@ -3157,7 +3195,7 @@ function openAddPlaceModal() {
     toggleCustomCategoryInput("add");
     document.getElementById("add-link-row")?.classList.add("hidden");
     document.getElementById("add-link-toggle")?.classList.remove("hidden");
-    addSheetSync();
+    setAddPlaceMode(typeof mode === "string" ? mode : "wish");   // a click listener passes an Event
     if (window.lucide) lucide.createIcons();
     setTimeout(() => document.getElementById("add-place-name")?.focus(), 80);
 }
@@ -3192,6 +3230,8 @@ async function handleAddPlaceSubmit(e) {
         showToast("종료일은 시작일보다 빠를 수 없습니다.", "danger");
         return;
     }
+    const asVisited = addPlaceMode === "visited";
+    if (asVisited && visitDateProblem(pickedDate)) { showToast(visitDateProblem(pickedDate), "warning"); return; }
 
     // v445/v446: no lat/lng fields any more. A pasted map link still fills them; otherwise the spot
     // picked from the Kakao match list gives the coordinates and the address (notes is the address
@@ -3205,7 +3245,7 @@ async function handleAddPlaceSubmit(e) {
             if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "📍 위치 찾는 중…"; }
             clearTimeout(addHits.timer);
             await addHitsSearch(searchQ);
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = "💗 담기"; }
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = addSubmitLabel(); }
         }
         const hit = searchQ && addHits.q === searchQ && addHits.pick >= 0 ? addHits.hits[addHits.pick] : null;
         if (hit) {
@@ -3217,6 +3257,16 @@ async function handleAddPlaceSubmit(e) {
     // The memo is a person's note, not an address: it goes in as this phone's comment.
     const me = (typeof couple !== "undefined" && couple.me) || "A";
     const memoField = me === "B" ? "commentB" : "commentA";
+
+    if (asVisited) {
+        closeAddPlaceModal();
+        try {
+            await saveVisitedPlace({ name, category, url, lat, lng, address, date: pickedDate, endDate: pickedEndDate });
+        } catch (err) {
+            showToast("다녀온 곳 저장 실패: " + err.message, "danger");
+        }
+        return;
+    }
 
     try {
         const newAddedId = await db.places.add({
