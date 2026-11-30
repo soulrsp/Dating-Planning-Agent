@@ -253,15 +253,17 @@ window.mealsToggleRecipeView = function(id) {
     mealsRender();
 };
 
+// Opens on the card's thumbnail at once (only the first two have one), then swaps in every full-size
+// photo so ‹ › and a swipe go through all of them (v466).
 window.mealsOpenPhoto = async function(id, k) {
-    const lightbox = document.getElementById("modal-photo-viewer"), img = document.getElementById("lightbox-img");
-    if (!lightbox || !img) return;
+    if (typeof openLightboxSet !== "function") return;
     const thumbs = await mealsThumb(id);
-    img.src = thumbs[k] || "";
-    lightbox.classList.add("active");
+    const token = openLightboxSet(thumbs.length ? thumbs : [], k);
     try {
         const full = await mealsFetch(`mealPhotos/${id}`);
-        if (Array.isArray(full) && full[k] && lightbox.classList.contains("active")) img.src = full[k];
+        if (!Array.isArray(full) || !full.length) return;
+        if (token) lightboxSetList(token, full);
+        else openLightboxSet(full, k); // no thumbnail to open on
     } catch (_) { }
 };
 

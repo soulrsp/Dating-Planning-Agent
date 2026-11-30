@@ -44,6 +44,17 @@ automatically. There is no test suite, linter, or build command — the only mec
 is `node --check app.js && node --check studio.js && node --check couple.js && node --check together.js && node --check meals.js && node --check course.js`
 for syntax validation before calling a change done.
 
+**Demo server (preferred for verifying changes, v466+):** `node dev/mock-server.js` (`preview_start "aura-demo"`,
+port 8124) serves the app plus a fake Realtime Database at `/__mockdb`, seeded from `dev/seed.json` (built by
+`dev/make_seed.py`, gitignored; dates are relative to the day it's built, so rebuild it now and then). On port 8124
+of localhost/127.0.0.1, `AURA_DEMO` in app.js replaces `firebase.auth` with a signed-in fake account and points
+`getFirebaseDbUrl()` at the mock, room `demo`: no Google sign-in, nothing reaches the real database, and writes are
+fine. `http://localhost:8124` is partner A, `http://127.0.0.1:8124` partner B (separate storage, like two phones).
+The server logs every write (`preview_logs`); `POST /__mock/reset` restores the seed, `GET /__mock/dump` shows the
+whole DB. The Naver map and Kakao search only work there once `http://localhost:8124` and `http://127.0.0.1:8124`
+are registered in the Ncloud / Kakao consoles. Gemini/TourAPI keys aren't seeded: enter one in 설정 if a test needs
+it (it lives only in the mock's memory). Use room 77 with a real sign-in only for what the mock can't show.
+
 ## Critical workflow rule: cache-busting version bump
 
 `index.html` loads `style.css?v=<version>` and every script (`app.js`, `studio.js`, `couple.js`, `together.js`, `meals.js`,
@@ -339,6 +350,10 @@ and who cooked is deliberately not shown. Same loading model as `together.js` (c
   partner writes only for themself). Edits PATCH only changed fields, so the partner's reactions survive.
 - Photos live apart: `mealThumbs/{id}` (first two at ~360px, fetched as cards scroll into view) and
   `mealPhotos/{id}` (all, 1600px, fetched only to view or edit). Never put images in `meals/`.
+- Tapping a photo opens the shared viewer on the thumbnail, then swaps in the full list (`openLightboxSet` /
+  `lightboxSetList` in app.js, v466: ‹ ›, "n / total", swipe, arrow keys). Open `#modal-photo-viewer` only
+  through `openLightbox` / `openLightboxSet`, never by setting `#lightbox-img` directly, or the last list's
+  arrows and count stay on screen.
 - Every change bumps `couple/versions/meals`. A meal dated on/after the character's birthday is +2 points (derived).
 - Menu-name emoji use the `food` kind of `emojiAttach` (`EMOJI_FOOD_CHIPS` / `EMOJI_FOOD_HINTS`); a person's
   한마디 uses the shared `openCommentSheet(opts)` in app.js (place comments go through it too).

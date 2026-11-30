@@ -30,3 +30,6 @@ Desktop.ini
 # Python venv / local Claude Code settings
 .venv/
 .claude/settings.local.json
+
+# Demo seed (rebuilt by dev/make_seed.py; dates are relative to the day it was made)
+dev/seed.json

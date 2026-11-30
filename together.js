@@ -470,14 +470,12 @@ window.togetherDeleteItem = async function(id) {
 window.togetherOpenPhoto = async function(id) {
     const it = together.bucket[id];
     if (!it) return;
-    const lightbox = document.getElementById("modal-photo-viewer"), img = document.getElementById("lightbox-img");
-    if (!lightbox || !img) return;
-    img.src = it.thumb || "";
-    lightbox.classList.add("active");
+    if (typeof openLightboxSet !== "function") return;
+    const token = openLightboxSet([it.thumb || ""], 0);
     if (!it.photo) return;
     try {
         const full = await togetherFetch(`bucketPhotos/${id}`);
-        if (typeof full === "string" && full.startsWith("data:image") && lightbox.classList.contains("active")) img.src = full;
+        if (typeof full === "string" && full.startsWith("data:image")) lightboxSetList(token, [full]);
     } catch (_) { }
 };
 

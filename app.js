@@ -31,6 +31,50 @@ if (window.auraDebugOn) {
     }, 6000);
 }
 
+// Demo mode — local testing only. dev/mock-server.js serves the app on port 8124 together with a fake
+// Realtime Database at /__mockdb, seeded with an invented couple (dev/make_seed.py). Opened there, the
+// app signs in as a made-up account without Google (localhost = partner A, 127.0.0.1 = partner B, ?as=A|B
+// overrides), opens room "demo" and reads and writes only the mock server (getFirebaseDbUrl). It never
+// turns on for any other host or port, so the deployed app can't enter it; and even if it somehow did,
+// the real database would still refuse the fake token.
+const AURA_DEMO = (() => {
+    if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || location.port !== "8124") return null;
+    const asParam = (new URLSearchParams(location.search).get("as") || "").toUpperCase();
+    const who = asParam === "A" || asParam === "B" ? asParam : (location.hostname === "127.0.0.1" ? "B" : "A");
+    return { who, email: `demo-${who.toLowerCase()}@aura.test`, dbUrl: location.origin + "/__mockdb", room: "demo" };
+})();
+if (AURA_DEMO && window.firebase && firebase.auth) {
+    const realAuth = firebase.auth;
+    const demoError = () => Promise.reject({ code: "demo", message: "데모 모드에서는 할 수 없어요" });
+    const user = {
+        uid: "demo-" + AURA_DEMO.who, email: AURA_DEMO.email, displayName: "데모 " + AURA_DEMO.who,
+        providerData: [{ providerId: "google.com", email: AURA_DEMO.email }],
+        getIdToken: async () => "demo-token",
+        linkWithCredential: demoError
+    };
+    const stub = {
+        currentUser: user,
+        setPersistence: async () => { },
+        getRedirectResult: async () => ({ user: null }),
+        onIdTokenChanged(cb) { setTimeout(() => cb(user), 0); return () => { }; },
+        onAuthStateChanged(cb) { setTimeout(() => cb(user), 0); return () => { }; },
+        signOut: async () => { alert("데모 모드는 로그아웃이 없어요. 상대방으로 보려면 http://127.0.0.1:8124 를 여세요."); },
+        signInWithPopup: demoError, signInWithRedirect: demoError,
+        signInWithEmailAndPassword: demoError, sendPasswordResetEmail: demoError
+    };
+    const demoAuth = () => stub;
+    ["Auth", "GoogleAuthProvider", "EmailAuthProvider"].forEach(k => { demoAuth[k] = realAuth[k]; });
+    firebase.auth = demoAuth;
+    document.title = "[데모 " + AURA_DEMO.who + "] " + document.title;
+    document.addEventListener("DOMContentLoaded", () => {
+        const tag = document.createElement("div");
+        tag.textContent = "데모 · " + AURA_DEMO.who;
+        tag.style.cssText = "position:fixed;left:6px;top:6px;z-index:99999;padding:2px 8px;border-radius:9px;"
+            + "background:#ff4d8d;color:#fff;font:700 11px/1.6 sans-serif;opacity:.85;pointer-events:none";
+        document.body.appendChild(tag);
+    });
+}
+
 // ?recover=1 opens a recovery screen instead of the app: nothing is pulled from the cloud, nothing on
 // this device is cleaned up or overwritten, and the person can push what THIS device still has back to
 // the cloud, place by place. See runRecoveryMode() at the end of the file. It exists because every
@@ -169,12 +213,13 @@ let partnerBName = localStorage.getItem("aura_partner_b_name") || "SA";
 function sanitizeRoomId(value) {
     return String(value || "").normalize("NFC").replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, 64);
 }
-let syncRoomId = sanitizeRoomId(new URLSearchParams(window.location.search).get("room")) || sanitizeRoomId(localStorage.getItem("aura_sync_room_id")) || "0";
+let syncRoomId = sanitizeRoomId(new URLSearchParams(window.location.search).get("room"))
+    || (AURA_DEMO ? AURA_DEMO.room : sanitizeRoomId(localStorage.getItem("aura_sync_room_id"))) || "0";
 // True when neither the link nor this device named a room, so "0" is just the fallback. That happens on
 // a freshly added iPhone home-screen icon: it keeps its own storage apart from Safari, so the room
 // Safari remembered isn't there. Shown as a "우리 방 번호" prompt on the dashboard (auraRoomPrompt).
 // A stored "0" counts too: the settings form saves whatever room is showing, fallback included.
-const ROOM_IS_FALLBACK = !sanitizeRoomId(new URLSearchParams(window.location.search).get("room"))
+const ROOM_IS_FALLBACK = !AURA_DEMO && !sanitizeRoomId(new URLSearchParams(window.location.search).get("room"))
     && ["", "0"].includes(sanitizeRoomId(localStorage.getItem("aura_sync_room_id")));
 // Keep the room in the address bar, so "홈 화면에 추가" made from any page of the app captures it.
 (function keepRoomInUrl() {
@@ -232,6 +277,7 @@ let coupleDates = loadCoupleDates(); // anniversary + birthdays for this room �
 // Cloud Sync Engine variables
 const DEFAULT_FIREBASE_DB_URL = 'https://dating-planning-agent-default-rtdb.asia-southeast1.firebasedatabase.app';
 function getFirebaseDbUrl() {
+    if (AURA_DEMO) return AURA_DEMO.dbUrl;
     return customFirebaseUrl || DEFAULT_FIREBASE_DB_URL;
 }
 
@@ -919,11 +965,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Photo Lightbox modal logic
     document.querySelectorAll(".memory-item").forEach(item => {
         item.addEventListener("click", () => {
-            const imgSrc = item.querySelector("img").src;
-            const lightbox = document.getElementById("modal-photo-viewer");
-            const lightboxImg = document.getElementById("lightbox-img");
-            lightboxImg.src = imgSrc;
-            lightbox.classList.add("active");
+            window.openLightbox(item.querySelector("img").src);
         });
     });
     
@@ -7413,15 +7455,69 @@ styleSheet.innerText = `
 `;
 document.head.appendChild(styleSheet);
 
-// Expose openLightbox to global scope for inline onclick handlers
-window.openLightbox = function(imgSrc) {
+// The shared photo viewer (#modal-photo-viewer). With more than one photo it shows ‹ › buttons and an
+// "n / total" count, and moves on a sideways swipe or the arrow keys (v466).
+const lightboxNav = { list: [], i: 0, token: 0 };
+function lightboxShow() {
+    const img = document.getElementById("lightbox-img");
+    if (!img) return;
+    const { list, i } = lightboxNav, many = list.length > 1;
+    img.src = list[i] || "";
+    const count = document.getElementById("lightbox-count");
+    if (count) count.textContent = many ? `${i + 1} / ${list.length}` : "";
+    ["lightbox-prev", "lightbox-next"].forEach(id => { const b = document.getElementById(id); if (b) b.hidden = !many; });
+}
+// Opens the viewer on photo i of a list; returns a token that lightboxSetList uses to tell whether the
+// same viewing is still open when a slower, fuller list arrives.
+window.openLightboxSet = function(list, i = 0) {
     const lightbox = document.getElementById("modal-photo-viewer");
-    const lightboxImg = document.getElementById("lightbox-img");
-    if (lightbox && lightboxImg) {
-        lightboxImg.src = imgSrc;
-        lightbox.classList.add("active");
-    }
+    const photos = (Array.isArray(list) ? list : [list]).filter(Boolean);
+    if (!lightbox || !photos.length) return 0;
+    lightboxNav.list = photos;
+    lightboxNav.i = Math.max(0, Math.min(photos.length - 1, i));
+    lightboxShow();
+    lightbox.classList.add("active");
+    return ++lightboxNav.token;
 };
+// Swap in a fuller list (e.g. full-size photos after the thumbnails) without moving off the current photo.
+window.lightboxSetList = function(token, list) {
+    const lightbox = document.getElementById("modal-photo-viewer");
+    if (token !== lightboxNav.token || !lightbox || !lightbox.classList.contains("active")) return;
+    const photos = (list || []).filter(Boolean);
+    if (!photos.length) return;
+    lightboxNav.list = photos;
+    lightboxNav.i = Math.min(lightboxNav.i, photos.length - 1);
+    lightboxShow();
+};
+window.lightboxStep = function(d) {
+    const n = lightboxNav.list.length;
+    if (n < 2) return;
+    lightboxNav.i = (lightboxNav.i + d + n) % n;
+    lightboxShow();
+};
+window.openLightbox = function(imgSrc) { window.openLightboxSet([imgSrc], 0); };
+(function wireLightboxGestures() {
+    const card = document.getElementById("lightbox-card");
+    if (card) {
+        let sx = 0, sy = 0, on = false;
+        card.addEventListener("touchstart", e => {
+            on = e.touches.length === 1;
+            if (on) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }
+        }, { passive: true });
+        card.addEventListener("touchend", e => {
+            if (!on) return;
+            on = false;
+            const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+            if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) window.lightboxStep(dx < 0 ? 1 : -1);
+        }, { passive: true });
+    }
+    document.addEventListener("keydown", e => {
+        if (!document.getElementById("modal-photo-viewer")?.classList.contains("active")) return;
+        if (e.key === "ArrowLeft") window.lightboxStep(-1);
+        else if (e.key === "ArrowRight") window.lightboxStep(1);
+        else if (e.key === "Escape") document.getElementById("modal-photo-viewer").classList.remove("active");
+    });
+})();
 
 // Download all memory photos in a ZIP file
 async function downloadAllPhotos() {

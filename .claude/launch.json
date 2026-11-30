@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8123"],
       "port": 8123
+    },
+    {
+      "name": "aura-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["dev/mock-server.js"],
+      "port": 8124
     }
   ]
 }
