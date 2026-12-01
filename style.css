@@ -4419,4 +4419,13 @@ textarea.add-input { resize: none; }
 .couple-closet-item.is-on { border-color: #F2789A; background: #FFF1F5; }
 .couple-closet-item.is-locked { cursor: default; }
 .couple-closet-item.is-locked img { filter: grayscale(1) opacity(0.35); }
+.couple-earn { margin-top: 0.8rem; border: 1px solid #F3E3E8; border-radius: 12px; background: #FFFAFB; padding: 0.15rem 0.7rem; }
+.couple-earn summary { cursor: pointer; font-size: 0.8rem; font-weight: 800; color: #C2456B; padding: 0.5rem 0; list-style-position: inside; }
+.couple-earn ul { list-style: none; margin: 0; padding: 0; }
+.couple-earn li { display: flex; align-items: center; gap: 0.5rem; padding: 0.38rem 0; border-top: 1px dashed #F3E3E8; font-size: 0.78rem; }
+.couple-earn .ce-icon { width: 1.3rem; text-align: center; flex: none; }
+.couple-earn .ce-what { flex: 1; min-width: 0; color: var(--color-text-high); font-weight: 700; }
+.couple-earn .ce-what small { display: block; font-size: 0.66rem; color: #A08890; font-weight: 600; }
+.couple-earn li b { color: #4F7A2A; font-size: 0.8rem; }
+.couple-earn p { margin: 0.3rem 0 0.55rem; font-size: 0.7rem; color: #A08890; line-height: 1.45; }
 .couple-closet-item .cc-none { width: 52px; height: 52px; display: grid; place-items: center; font-size: 1.4rem; color: #C9B5BC; }

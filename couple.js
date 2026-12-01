@@ -1655,7 +1655,27 @@ function coupleRenderCloset() {
         })).join("");
     const nextLock = COUPLE_ACCESSORIES.find(a => pts < a.min);
     body.innerHTML = `${tabs}<div class="couple-closet-sum">지금 ${pts}점${nextLock ? ` · 다음 '${escapeHtml(nextLock.name)}'까지 ${nextLock.min - pts}점` : " · 전부 열었어요!"}</div>
-        <div class="couple-closet-grid">${tiles}</div>`;
+        <div class="couple-closet-grid">${tiles}</div>${coupleHowToEarnHtml()}`;
+}
+// v467: how points are earned (mirrors couplePoints, coupleRefreshExtraPoints, togetherBucketPoints, mealsPoints).
+const COUPLE_EARN_RULES = [
+    ["💬", "오늘의 질문에 둘 다 답하기", "+3", "한 명만 답하면 +1"],
+    ["😊", "오늘 기분 둘 다 남기기", "+1", ""],
+    ["💗", "하트 보내기", "+1", "한 사람당 하루 한 번"],
+    ["🌱", "__PET__에게 말 걸기", "+1", "하루 한 번"],
+    ["📍", "다녀온 곳 기록하기", "+2", "한 곳마다"],
+    ["🍳", "서나네 식탁에 밥 올리기", "+2", "한 끼마다"],
+    ["✅", "버킷리스트 이루기", "+3", "하나마다"],
+    ["🎨", "꾸민 사진 만들기", "+1", "한 장마다"]
+];
+function coupleHowToEarnHtml() {
+    const pet = escapeHtml(couplePetName());
+    const rows = COUPLE_EARN_RULES.map(([icon, what, pts, note]) => `<li><span class="ce-icon">${icon}</span>
+        <span class="ce-what">${escapeHtml(what).replace("__PET__", pet)}${note ? `<small>${note}</small>` : ""}</span><b>${pts}</b></li>`).join("");
+    return `<details class="couple-earn"${couplePoints() < COUPLE_ACCESSORIES[0].min ? " open" : ""}>
+        <summary>💡 점수는 이렇게 올라요</summary>
+        <ul>${rows}</ul>
+        <p>알에서 태어난 날 이후의 기록만 쳐요. 둘이 같이 하면 더 빨리 자라요!</p></details>`;
 }
 window.coupleClosetSwitch = function(which) { coupleClosetWho = which; coupleRenderCloset(); };
 window.coupleEquipAcc = async function(id) {
