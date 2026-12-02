@@ -62,8 +62,43 @@ const COUPLE_ACCESSORIES = [
     { id: "ribbon", name: "리본", min: 70 }, { id: "star", name: "별 핀", min: 120 }, { id: "heart", name: "하트 핀", min: 180 },
     { id: "cherry", name: "체리 핀", min: 250 }, { id: "flower", name: "데이지 핀", min: 330 }, { id: "beret", name: "베레모", min: 420 },
     { id: "party", name: "파티 모자", min: 520 }, { id: "strawhat", name: "밀짚모자", min: 640 }, { id: "santa", name: "산타 모자", min: 800 },
-    { id: "crown", name: "티아라", min: 1000 }
+    { id: "crown", name: "티아라", min: 1000 },
+    { id: "cap", name: "야구모자", min: 90 }, { id: "propeller", name: "프로펠러 모자", min: 560 }
 ];
+// v468: one item per body part, worn together. Head = COUPLE_ACCESSORIES above (stored as pet.acc, as before);
+// the others are images/character/wear/<id>.webp, stored as couple/pet/wear/{neck|hand|side} (and under
+// couple/pet/sib/wear/ for the sibling). Placed per frame from images/character/wear-anchors.json
+// (design/character-src/wear_anchors.py): neck on the scarf, hand at the tip of the viewer-right arm (none while
+// hugging a heart or asleep), side on the ground next to the stage sprite — that one stays put while it moves.
+const COUPLE_WEAR_SLOTS = [
+    { id: "head", name: "머리" }, { id: "neck", name: "목·가슴" }, { id: "hand", name: "손에 들기" }, { id: "side", name: "옆에 두기" }
+];
+const COUPLE_WEAR = [
+    { id: "bowtie", slot: "neck", name: "나비넥타이", min: 40 }, { id: "clover", slot: "neck", name: "클로버 배지", min: 100 },
+    { id: "bell", slot: "neck", name: "방울", min: 160 }, { id: "pendant", slot: "neck", name: "하트 목걸이", min: 230 },
+    { id: "corsage", slot: "neck", name: "꽃 코사지", min: 310 }, { id: "starbadge", slot: "neck", name: "별 배지", min: 450 },
+    { id: "medal", slot: "neck", name: "금메달", min: 900 },
+    { id: "lollipop", slot: "hand", name: "막대사탕", min: 30 }, { id: "coffee", slot: "hand", name: "버블티", min: 90 },
+    { id: "icecream", slot: "hand", name: "아이스크림", min: 150 }, { id: "bouquet", slot: "hand", name: "튤립 꽃다발", min: 220 },
+    { id: "letter", slot: "hand", name: "러브레터", min: 290 }, { id: "cotton", slot: "hand", name: "솜사탕", min: 380 },
+    { id: "lightstick", slot: "hand", name: "응원봉", min: 600 },
+    { id: "gift", slot: "side", name: "선물 상자", min: 50 }, { id: "teddy", slot: "side", name: "곰인형", min: 130 },
+    { id: "plant", slot: "side", name: "화분", min: 200 }, { id: "balloon", slot: "side", name: "하트 풍선", min: 270 },
+    { id: "cake", slot: "side", name: "케이크", min: 350 }, { id: "snowman", slot: "side", name: "눈사람", min: 500 },
+    { id: "starballoon", slot: "side", name: "별 풍선", min: 750 },
+    // v468b: toys too, not only pink things
+    { id: "necktie", slot: "neck", name: "넥타이", min: 70 }, { id: "whistle", slot: "neck", name: "호루라기", min: 200 },
+    { id: "watergun", slot: "hand", name: "물총", min: 60 }, { id: "airplane", slot: "hand", name: "종이비행기", min: 120 },
+    { id: "sword", slot: "hand", name: "장난감 칼", min: 260 }, { id: "gamepad", slot: "hand", name: "게임패드", min: 420 },
+    { id: "blocks", slot: "side", name: "장난감 블록", min: 35 }, { id: "car", slot: "side", name: "장난감 자동차", min: 110 },
+    { id: "soccer", slot: "side", name: "축구공", min: 170 }, { id: "dino", slot: "side", name: "공룡 인형", min: 240 },
+    { id: "robot", slot: "side", name: "로봇", min: 400 }, { id: "rocket", slot: "side", name: "로켓", min: 680 }
+];
+function coupleWearItems(slot) {
+    const list = slot === "head" ? COUPLE_ACCESSORIES.map(a => Object.assign({ slot: "head" }, a)) : COUPLE_WEAR.filter(w => w.slot === slot);
+    return list.sort((a, b) => a.min - b.min);
+}
+function coupleWearSrc(item) { return `images/character/${item.slot === "head" ? "acc" : "wear"}/${item.id}.webp`; }
 
 // 250 questions, every one answered with a tap. "질문|보기1|보기2|…" lists the choices; an
 // "A vs B?" (or "A vs B, …?") question without them is a balance game with the two sides as choices.
@@ -651,10 +686,10 @@ function coupleScheduleBlink() {
         if (sw && si && sw.dataset.state !== "sleepy" && Math.random() < 0.6) {
             const ss = Number(sw.dataset.stage);
             setTimeout(() => {
-                if (!si.isConnected || sw.classList.contains("pet-love") || sw.classList.contains("pet-dance") || sw.classList.contains("pet-walk") || sw.classList.contains("pet-wave")) return;
+                if (!si.isConnected || ["pet-love", "pet-dance", "pet-walk", "pet-wave", "pet-spin"].some(c => sw.classList.contains(c))) return;
                 si.src = coupleSprite(ss, "idle", true, true);
                 setTimeout(() => {
-                    if (!si.isConnected || ["pet-love", "pet-dance", "pet-walk", "pet-wave"].some(c => sw.classList.contains(c))) return;
+                    if (!si.isConnected || ["pet-love", "pet-dance", "pet-walk", "pet-wave", "pet-spin"].some(c => sw.classList.contains(c))) return;
                     si.src = coupleSprite(ss, "idle", false, true);
                 }, 160);
             }, 300 + Math.random() * 900);
@@ -731,7 +766,7 @@ function couplePlayFrames(img, motion, stage, loops = 1) {
 
 function coupleAnimate(kind, opts = {}) {
     const { wrap, img, fx } = couplePetEls();
-    if (!wrap || !img) return;
+    if (!wrap || !img || wrap.classList.contains("pet-spin")) return;
     const stage = Number(wrap.dataset.stage);
     if (kind !== "evolve" && document.getElementById("couple-sib")) setTimeout(() => coupleSibAnimate(kind), 260);
     wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
@@ -886,7 +921,7 @@ function coupleMaybeGreet() {
 let coupleTapTimes = [];
 window.couplePetTap = function() {
     const { wrap, img } = couplePetEls();
-    if (!wrap) return;
+    if (!wrap || coupleJustSpun("couple-pet")) return;
     const stage = Number(wrap.dataset.stage);
     const now = Date.now();
     coupleTapTimes = coupleTapTimes.filter(t => now - t < 1200).concat(now);
@@ -1474,10 +1509,10 @@ function couplePetHtml() {
     const streak = coupleStreak();
     const other = coupleOther(couple.me);
     return `<div class="couple-pet-row">
-        <div id="couple-pet" class="couple-pet pet-${state}${stage === 0 ? " pet-egg" : ""}" data-stage="${stage}" data-state="${state}" onclick="couplePetTap()" role="button" aria-label="${escapeHtml(couplePetName())}">
+        <div id="couple-pet" data-no-swipe class="couple-pet pet-${state}${stage === 0 ? " pet-egg" : ""}" data-stage="${stage}" data-state="${state}" onclick="couplePetTap()" role="button" aria-label="${escapeHtml(couplePetName())}">
             <div id="couple-pet-fx" class="couple-pet-fx"></div>
             ${state === "sleepy" ? `<div class="couple-zz"><span>z</span><span>z</span><span>z</span></div>` : ""}
-            <span class="couple-pet-body"><img id="couple-pet-img" src="${coupleSprite(stage, state, false)}" alt="" draggable="false"><img id="couple-pet-acc" class="couple-acc" alt="" hidden></span>
+            <span class="couple-pet-body"><img id="couple-pet-img" src="${coupleSprite(stage, state, false)}" alt="" draggable="false">${coupleWearHtml("couple-pet")}</span><img id="couple-pet-w-side" class="couple-wear is-side" alt="" hidden>
         </div>
         <div class="couple-pet-info">
             <div class="couple-pet-name-row"><button type="button" class="couple-pet-name" onclick="coupleRenamePet()" title="이름 바꾸기">${escapeHtml(couplePetName())} <span>✏️</span></button>${couple.me ? `<button type="button" class="couple-talk-btn" onclick="coupleOpenTalk()">💬 말 걸기</button>` : ""}${stage > 0 ? `<button type="button" class="couple-talk-btn is-closet" onclick="coupleOpenCloset()">🎀 꾸미기</button>` : ""}</div>
@@ -1503,8 +1538,8 @@ function coupleSibHtml(points, state) {
     const pct = next ? Math.round((sp - COUPLE_STAGES[stage].min) / (next.min - COUPLE_STAGES[stage].min) * 100) : 100;
     const st = state === "sleepy" ? "sleepy" : "idle";
     return `<div class="couple-pet-row is-sib">
-        <div id="couple-sib" class="couple-pet couple-sib pet-${st}" data-stage="${stage}" data-state="${st}" onclick="coupleSibTap()" role="button" aria-label="${escapeHtml(coupleSibName())}">
-            <span class="couple-pet-body"><img id="couple-sib-img" src="${coupleSprite(stage, st, false, true)}" alt="" draggable="false"><img id="couple-sib-acc" class="couple-acc" alt="" hidden></span>
+        <div id="couple-sib" data-no-swipe class="couple-pet couple-sib pet-${st}" data-stage="${stage}" data-state="${st}" onclick="coupleSibTap()" role="button" aria-label="${escapeHtml(coupleSibName())}">
+            <span class="couple-pet-body"><img id="couple-sib-img" src="${coupleSprite(stage, st, false, true)}" alt="" draggable="false">${coupleWearHtml("couple-sib")}</span><img id="couple-sib-w-side" class="couple-wear is-side" alt="" hidden>
         </div>
         <div class="couple-pet-info">
             <div class="couple-pet-name-row"><button type="button" class="couple-pet-name" onclick="coupleRenameSib()" title="이름 바꾸기">${escapeHtml(coupleSibName())} <span>✏️</span></button><span class="couple-sib-tag">동생</span><button type="button" class="couple-talk-btn is-closet" onclick="coupleOpenCloset('sib')">🎀 꾸미기</button></div>
@@ -1564,7 +1599,7 @@ function coupleSibCelebrate() {
 let coupleSibTimer = null, coupleSibFrameTimer = null;
 function coupleSibAnimate(kind) {
     const wrap = document.getElementById("couple-sib"), img = document.getElementById("couple-sib-img");
-    if (!wrap || !img) return;
+    if (!wrap || !img || wrap.classList.contains("pet-spin")) return;
     const stage = Number(wrap.dataset.stage);
     wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
     void wrap.offsetWidth;
@@ -1594,44 +1629,174 @@ function coupleSibAnimate(kind) {
         if (img.isConnected) img.src = coupleSprite(stage, wrap.dataset.state, false, true);
     }, ms);
 }
-window.coupleSibTap = function() { coupleSibAnimate(Math.random() < 0.5 ? "squish" : "love"); };
+window.coupleSibTap = function() { if (coupleJustSpun("couple-sib")) return; coupleSibAnimate(Math.random() < 0.5 ? "squish" : "love"); };
 
-// ── Accessories (v462) ───────────────────────────────────────────────────────────────────────────
-function coupleAccFor(which) {
-    const id = which === "sib" ? (coupleSib() || {}).acc : (couple.pet || {}).acc;
-    const item = COUPLE_ACCESSORIES.find(a => a.id === id);
-    return item && couplePoints() >= item.min ? item.id : "";
+// ── Drag to spin (v468) ─────────────────────────────────────────────────────────────────────────
+// images/character/turn-<stage>-<1..7>.webp (and sib/): the stage sprite seen from 45°, 90° … 315°, clockwise
+// seen from above (1 = turned toward the viewer's right, 4 = its back). Drawn by E:\AI\work\gen_turn.py and
+// lined up on the stage sprite by design/character-src/cut_pose.py. Frame 0 is the stage sprite. Dragging
+// sideways turns it; on release it carries on with the finger's speed and settles facing front. Worn items
+// except the side one are hidden meanwhile (they have no anchors on the turned views). Frames load on the
+// first touch only.
+const COUPLE_TURN_STEPS = 8, COUPLE_TURN_PX = 24, COUPLE_TURN_STAGES = [1, 2, 3, 4, 5];
+const coupleTurnWarm = new Set();
+function coupleTurnFrame(stage, i, sib) {
+    const base = sib ? COUPLE_SIB_BASE : COUPLE_CHAR_BASE;
+    const k = ((i % COUPLE_TURN_STEPS) + COUPLE_TURN_STEPS) % COUPLE_TURN_STEPS;
+    return k === 0 ? `${base}stage-${stage}.webp` : `${base}turn-${stage}-${k}.webp`;
 }
+function coupleWarmTurn(stage, sib) {
+    const key = `${sib ? "sib-" : ""}${stage}`;
+    if (coupleTurnWarm.has(key)) return;
+    coupleTurnWarm.add(key);
+    for (let i = 0; i < COUPLE_TURN_STEPS; i++) { const im = new Image(); im.src = coupleTurnFrame(stage, i, sib); }
+}
+function coupleWireSpin(wrapId, imgId, sib) {
+    const wrap = document.getElementById(wrapId);
+    if (!wrap || wrap.dataset.spinWired) return;
+    wrap.dataset.spinWired = "1";
+    let drag = null, settleTimer = null;
+    const stageOf = () => Number(wrap.dataset.stage) || 0;
+    const show = k => { const img = document.getElementById(imgId); if (img) img.src = coupleTurnFrame(stageOf(), k, sib); };
+    const finish = () => {
+        clearTimeout(settleTimer);
+        const img = document.getElementById(imgId);
+        wrap.classList.remove("pet-spin");
+        if (img) img.src = coupleSprite(stageOf(), wrap.dataset.state || "idle", false, sib);
+        if (!sib) coupleOneShotUntil = 0;
+    };
+    wrap.addEventListener("pointerdown", e => {
+        if (!COUPLE_TURN_STAGES.includes(stageOf()) || (e.pointerType === "mouse" && e.button !== 0)) return;
+        coupleWarmTurn(stageOf(), sib);
+        drag = { x: e.clientX, id: e.pointerId, on: false, k: 0, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
+        // Follow the pointer anywhere on the page: a quick drag leaves the 118px box before it counts as one.
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", end);
+        window.addEventListener("pointercancel", end);
+    });
+    const move = e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x;
+        if (!drag.on) {
+            if (Math.abs(dx) < 10) return;
+            drag.on = true;
+            clearTimeout(settleTimer);
+            // Take the sprite over from whatever was playing.
+            wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
+            if (sib) { clearTimeout(coupleSibTimer); clearInterval(coupleSibFrameTimer); }
+            else { clearTimeout(coupleOneShotTimer); clearInterval(coupleDanceFrameTimer); coupleOneShotUntil = Date.now() + 600000; }
+            wrap.classList.add("pet-spin");
+        }
+        const dt = Math.max(1, e.timeStamp - drag.lastT);
+        drag.v = 0.7 * drag.v + 0.3 * ((e.clientX - drag.lastX) / dt);
+        drag.lastX = e.clientX; drag.lastT = e.timeStamp;
+        const k = Math.round(dx / COUPLE_TURN_PX);
+        if (k !== drag.k) { drag.k = k; show(k); }
+    };
+    const end = e => {
+        if (!drag || (e && e.pointerId !== drag.id)) return;
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+        const d = drag;
+        drag = null;
+        if (!d.on) return;
+        wrap.dataset.spunAt = String(Date.now());
+        // Carry on with the finger's speed, then stop at the nearest front view in that direction.
+        let k = d.k;
+        const fling = Math.max(-16, Math.min(16, Math.round(d.v * 9)));   // at most two more turns
+        const dir = fling !== 0 ? Math.sign(fling) : (((k % 8) + 8) % 8 <= 4 ? -1 : 1);
+        let target = k + fling;
+        target = dir > 0 ? Math.ceil(target / COUPLE_TURN_STEPS) * COUPLE_TURN_STEPS : Math.floor(target / COUPLE_TURN_STEPS) * COUPLE_TURN_STEPS;
+        if (fling === 0) target = Math.round(k / COUPLE_TURN_STEPS) * COUPLE_TURN_STEPS;
+        const tick = () => {
+            if (k === target) { finish(); return; }
+            k += Math.sign(target - k);
+            show(k);
+            settleTimer = setTimeout(tick, Math.abs(target - k) < 3 ? 110 : 55);   // slows down into the front view
+        };
+        settleTimer = setTimeout(tick, 55);
+    };
+}
+// A drag that turned the character isn't a tap.
+function coupleJustSpun(wrapId) { const w = document.getElementById(wrapId); return !!w && Date.now() - Number(w.dataset.spunAt || 0) < 450; }
+
+// ── Accessories (v462) and wearables by body part (v468) ─────────────────────────────────────────
+function couplePetFor(which) { return which === "sib" ? (coupleSib() || {}) : (couple.pet || {}); }
+// What a character has on, per slot, counting only items that are still unlocked: { head, neck, hand, side }.
+function coupleWornFor(which) {
+    const pet = couplePetFor(which), pts = couplePoints(), out = {};
+    for (const slot of COUPLE_WEAR_SLOTS) {
+        const id = slot.id === "head" ? pet.acc : (pet.wear || {})[slot.id];
+        const item = id && coupleWearItems(slot.id).find(w => w.id === id);
+        out[slot.id] = item && pts >= item.min ? item : null;
+    }
+    return out;
+}
+function coupleAccFor(which) { const w = coupleWornFor(which).head; return w ? w.id : ""; }
 let coupleAnchors = null, coupleAnchorsLoading = null;
 function coupleLoadAnchors() {
     if (coupleAnchors) return Promise.resolve(coupleAnchors);
     if (!coupleAnchorsLoading) {
-        coupleAnchorsLoading = fetch(`${COUPLE_CHAR_BASE}anchors.json?v=462`).then(r => r.json())
-            .then(j => (coupleAnchors = j)).catch(() => (coupleAnchors = {}));
+        const get = f => fetch(`${COUPLE_CHAR_BASE}${f}?v=468`).then(r => r.json()).catch(() => ({}));
+        coupleAnchorsLoading = Promise.all([get("anchors.json"), get("wear-anchors.json")])
+            .then(([head, wear]) => (coupleAnchors = { head, wear }));
     }
     return coupleAnchorsLoading;
 }
-// anchors.json: "<file under images/character/>": [x%, y%, width%] — where the accessory's centre sits on that frame.
-function couplePlaceAcc(img, acc) {
-    if (!img || !acc || acc.hidden) return;
-    const key = (img.getAttribute("src") || "").replace(/^.*images\/character\//, "").replace(/\?.*$/, "");
-    const a = coupleAnchors && coupleAnchors[key];
-    if (!a) { acc.style.visibility = "hidden"; return; }
-    acc.style.visibility = "";
-    acc.style.left = `${a[0]}%`; acc.style.top = `${a[1]}%`; acc.style.width = `${a[2]}%`;
+function coupleFrameKey(img) { return (img.getAttribute("src") || "").replace(/^.*images\/character\//, "").replace(/\?.*$/, ""); }
+// anchors.json: "<file>": [x%, y%, width%] for the head item's centre. wear-anchors.json: "<file>": {n, h, s}, each
+// [x%, y%, width%] — neck centre, hand grip, ground spot beside the body (stage files only).
+function couplePlaceWear(img, el, slot) {
+    if (!img || !el || el.hidden) return;
+    const key = coupleFrameKey(img);
+    const a = !coupleAnchors ? null : slot === "head" ? coupleAnchors.head[key]
+        : ((coupleAnchors.wear[key] || {})[slot === "neck" ? "n" : "h"]);
+    if (!a) { el.style.visibility = "hidden"; return; }
+    el.style.visibility = "";
+    el.style.left = `${a[0]}%`; el.style.top = `${a[1]}%`; el.style.width = `${a[2]}%`;
 }
-function coupleWireAcc(imgId, accId, accKey) {
-    const img = document.getElementById(imgId), acc = document.getElementById(accId);
-    if (!img || !acc) return;
-    if (!accKey) { acc.hidden = true; return; }
-    acc.src = `${COUPLE_CHAR_BASE}acc/${accKey}.webp`;
-    acc.hidden = false;
-    acc.style.visibility = "hidden";
-    coupleLoadAnchors().then(() => couplePlaceAcc(img, acc));
+function couplePlaceSide(el, stage, sib) {
+    const a = coupleAnchors && (coupleAnchors.wear[`${sib ? "sib/" : ""}stage-${stage}.webp`] || {}).s;
+    if (!a) { el.style.visibility = "hidden"; return; }
+    el.style.visibility = "";
+    el.style.left = `${a[0]}%`; el.style.top = `${a[1]}%`; el.style.width = `${a[2]}%`;
+}
+function coupleWearHtml(prefix) {
+    return `<img id="${prefix}-acc" class="couple-acc" alt="" hidden><img id="${prefix}-w-neck" class="couple-wear is-neck" alt="" hidden><img id="${prefix}-w-hand" class="couple-wear is-hand" alt="" hidden>`;
+}
+const coupleWearObservers = {};
+// prefix "couple-pet" | "couple-sib": the body image is <prefix>-img, the side item <prefix>-w-side (outside the body).
+function coupleWireWear(prefix, which) {
+    const img = document.getElementById(`${prefix}-img`);
+    if (coupleWearObservers[prefix]) { coupleWearObservers[prefix].disconnect(); delete coupleWearObservers[prefix]; }
+    if (!img) return;
+    const worn = coupleWornFor(which);
+    const els = { head: document.getElementById(`${prefix}-acc`), neck: document.getElementById(`${prefix}-w-neck`),
+        hand: document.getElementById(`${prefix}-w-hand`), side: document.getElementById(`${prefix}-w-side`) };
+    const wrap = img.closest(".couple-pet");
+    const stage = Number(wrap && wrap.dataset.stage) || 0;
+    let any = false;
+    for (const [slot, el] of Object.entries(els)) {
+        if (!el) continue;
+        const item = worn[slot];
+        if (!item) { el.hidden = true; continue; }
+        any = true;
+        el.src = coupleWearSrc(item);
+        el.hidden = false;
+        el.style.visibility = "hidden";
+    }
+    if (!any) return;
+    const place = () => {
+        for (const slot of ["head", "neck", "hand"]) couplePlaceWear(img, els[slot], slot);
+    };
+    coupleLoadAnchors().then(() => { place(); if (els.side && !els.side.hidden) couplePlaceSide(els.side, stage, which === "sib"); });
     // Every frame swap (blink, dance, walk…) is an src change: follow it.
-    new MutationObserver(() => couplePlaceAcc(img, acc)).observe(img, { attributes: true, attributeFilter: ["src"] });
+    const mo = new MutationObserver(() => { if (coupleAnchors) place(); });
+    mo.observe(img, { attributes: true, attributeFilter: ["src"] });
+    coupleWearObservers[prefix] = mo;
 }
-let coupleClosetWho = "main";
+let coupleClosetWho = "main", coupleClosetSlot = "head";
 window.coupleOpenCloset = function(which) {
     coupleClosetWho = which === "sib" && coupleSib() ? "sib" : "main";
     coupleRenderCloset();
@@ -1642,19 +1807,25 @@ function coupleRenderCloset() {
     const body = document.getElementById("couple-closet-body");
     if (!body) return;
     const pts = couplePoints();
-    const who = coupleClosetWho;
-    const worn = coupleAccFor(who);
+    const who = coupleClosetWho, slot = coupleClosetSlot;
+    const worn = coupleWornFor(who);
     const tabs = coupleSib() ? `<div class="couple-closet-tabs">
         <button type="button" class="${who === "main" ? "is-on" : ""}" onclick="coupleClosetSwitch('main')">${escapeHtml(couplePetName())}</button>
         <button type="button" class="${who === "sib" ? "is-on" : ""}" onclick="coupleClosetSwitch('sib')">${escapeHtml(coupleSibName())}</button></div>` : "";
-    const tiles = [`<button type="button" class="couple-closet-item${worn ? "" : " is-on"}" onclick="coupleEquipAcc('')"><span class="cc-none">✕</span><b>없음</b></button>`]
-        .concat(COUPLE_ACCESSORIES.map(a => {
+    const slots = `<div class="couple-closet-slots">${COUPLE_WEAR_SLOTS.map(s => `<button type="button" class="${s.id === slot ? "is-on" : ""}${worn[s.id] ? " is-worn" : ""}" onclick="coupleClosetSlotSwitch('${s.id}')">${s.name}</button>`).join("")}</div>`;
+    const wornLine = COUPLE_WEAR_SLOTS.filter(s => worn[s.id]).map(s => escapeHtml(worn[s.id].name)).join(" · ");
+    const items = coupleWearItems(slot);
+    const cur = worn[slot];
+    const tiles = [`<button type="button" class="couple-closet-item${cur ? "" : " is-on"}" onclick="coupleEquip('${slot}','')"><span class="cc-none">✕</span><b>없음</b></button>`]
+        .concat(items.map(a => {
             const open = pts >= a.min;
-            return `<button type="button" class="couple-closet-item${worn === a.id ? " is-on" : ""}${open ? "" : " is-locked"}" ${open ? `onclick="coupleEquipAcc('${a.id}')"` : "disabled"}>
-                <img src="${COUPLE_CHAR_BASE}acc/${a.id}.webp" alt=""><b>${escapeHtml(a.name)}</b>${open ? "" : `<small>🔒 ${a.min}점</small>`}</button>`;
+            return `<button type="button" class="couple-closet-item${cur && cur.id === a.id ? " is-on" : ""}${open ? "" : " is-locked"}" ${open ? `onclick="coupleEquip('${slot}','${a.id}')"` : "disabled"}>
+                <img src="${coupleWearSrc(a)}" alt=""><b>${escapeHtml(a.name)}</b>${open ? "" : `<small>🔒 ${a.min}점</small>`}</button>`;
         })).join("");
-    const nextLock = COUPLE_ACCESSORIES.find(a => pts < a.min);
+    const all = COUPLE_WEAR_SLOTS.flatMap(s => coupleWearItems(s.id)).sort((x, y) => x.min - y.min);
+    const nextLock = all.find(a => pts < a.min);
     body.innerHTML = `${tabs}<div class="couple-closet-sum">지금 ${pts}점${nextLock ? ` · 다음 '${escapeHtml(nextLock.name)}'까지 ${nextLock.min - pts}점` : " · 전부 열었어요!"}</div>
+        ${slots}<div class="couple-closet-worn">${wornLine ? `입은 것: ${wornLine}` : "부위마다 하나씩, 여러 개를 같이 입을 수 있어요"}</div>
         <div class="couple-closet-grid">${tiles}</div>${coupleHowToEarnHtml()}`;
 }
 // v467: how points are earned (mirrors couplePoints, coupleRefreshExtraPoints, togetherBucketPoints, mealsPoints).
@@ -1672,22 +1843,30 @@ function coupleHowToEarnHtml() {
     const pet = escapeHtml(couplePetName());
     const rows = COUPLE_EARN_RULES.map(([icon, what, pts, note]) => `<li><span class="ce-icon">${icon}</span>
         <span class="ce-what">${escapeHtml(what).replace("__PET__", pet)}${note ? `<small>${note}</small>` : ""}</span><b>${pts}</b></li>`).join("");
-    return `<details class="couple-earn"${couplePoints() < COUPLE_ACCESSORIES[0].min ? " open" : ""}>
+    return `<details class="couple-earn"${couplePoints() < Math.min(...COUPLE_ACCESSORIES.map(a => a.min), ...COUPLE_WEAR.map(w => w.min)) ? " open" : ""}>
         <summary>💡 점수는 이렇게 올라요</summary>
         <ul>${rows}</ul>
         <p>알에서 태어난 날 이후의 기록만 쳐요. 둘이 같이 하면 더 빨리 자라요!</p></details>`;
 }
 window.coupleClosetSwitch = function(which) { coupleClosetWho = which; coupleRenderCloset(); };
-window.coupleEquipAcc = async function(id) {
+window.coupleClosetSlotSwitch = function(slot) { coupleClosetSlot = slot; coupleRenderCloset(); };
+// Head keeps its v462 leaf (pet.acc); the other slots are pet.wear/{slot}. Each is one small PUT.
+window.coupleEquip = async function(slot, id) {
     const who = coupleClosetWho;
-    if (who === "sib") { if (!coupleSib()) return; couple.pet.sib = Object.assign({}, couple.pet.sib, { acc: id }); }
-    else couple.pet = Object.assign({}, couple.pet, { acc: id });
+    if (who === "sib" && !coupleSib()) return;
+    const pet = Object.assign({}, couplePetFor(who));
+    if (slot === "head") pet.acc = id;
+    else pet.wear = Object.assign({}, pet.wear, { [slot]: id || undefined });
+    if (who === "sib") couple.pet = Object.assign({}, couple.pet, { sib: pet });
+    else couple.pet = Object.assign({}, couple.pet, { acc: pet.acc, wear: pet.wear });
     coupleSaveCache();
     coupleRenderCloset();
     coupleRender();
-    try { await couplePutJson(who === "sib" ? "couple/pet/sib/acc" : "couple/pet/acc", id || null); }
+    const base = who === "sib" ? "couple/pet/sib" : "couple/pet";
+    try { await couplePutJson(slot === "head" ? `${base}/acc` : `${base}/wear/${slot}`, id || null); }
     catch (e) { showToast("꾸미기를 저장하지 못했어요.", "danger"); }
 };
+window.coupleEquipAcc = function(id) { return coupleEquip("head", id); };
 
 // ── Open / close: the "명똑똑 키우기" button on the D-day card ─────────────────────────────────────
 // Closed by default; each device remembers its choice. While closed, a dot on the button says there's
@@ -1894,8 +2073,10 @@ function coupleRender() {
     coupleMaybeHappyDance();
     coupleMaybeGreet();
     coupleMaybeShowPartnerTalk();
-    coupleWireAcc("couple-pet-img", "couple-pet-acc", coupleAccFor("main"));
-    coupleWireAcc("couple-sib-img", "couple-sib-acc", coupleAccFor("sib"));
+    coupleWireWear("couple-pet", "main");
+    coupleWireWear("couple-sib", "sib");
+    coupleWireSpin("couple-pet", "couple-pet-img", false);
+    coupleWireSpin("couple-sib", "couple-sib-img", true);
     if (coupleSib()) coupleWarmMotions(coupleSibStage(), true);
     coupleMaybeSibling();
     coupleSibCelebrate();

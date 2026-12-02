@@ -3430,6 +3430,18 @@ body {
     filter: drop-shadow(0 1px 1px rgba(90, 60, 40, 0.25));
 }
 .couple-pet.pet-evolve img.couple-acc, .couple-pet.pet-egg img.couple-acc { display: none; }
+/* v468: neck / hand items ride on the body; the side item sits on the ground in the pet box and stays put */
+.couple-pet img.couple-wear { position: absolute; height: auto; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(90, 60, 40, 0.22)); }
+/* tall items (necktie, light stick) would cover the body at the anchor's width: cap the height, keep the width box */
+.couple-pet img.couple-wear.is-neck { max-height: 19%; transform: translate(-50%, -40%); }
+.couple-pet img.couple-wear.is-hand { max-height: 30%; transform: translate(-50%, -86%) rotate(10deg); transform-origin: 50% 86%; }
+.couple-pet img.couple-wear.is-side { transform: translate(-50%, -100%); pointer-events: none; }
+.couple-pet.pet-evolve img.couple-wear, .couple-pet.pet-egg img.couple-wear { display: none; }
+/* v468: drag sideways to turn it around (couple.js coupleWireSpin); vertical drags still scroll the page */
+.couple-pet:not(.pet-egg) { touch-action: pan-y; cursor: grab; }
+.couple-pet.pet-spin { cursor: grabbing; }
+.couple-pet.pet-spin .couple-pet-body { animation: none !important; }
+.couple-pet.pet-spin img.couple-acc, .couple-pet.pet-spin img.couple-wear:not(.is-side) { display: none; }
 /* base states */
 .couple-pet.pet-idle .couple-pet-body, .couple-pet.pet-happy .couple-pet-body, .couple-pet.pet-bloom .couple-pet-body { animation: pet-float 2.8s ease-in-out infinite; }
 .couple-pet.pet-happy .couple-pet-body { animation-duration: 1.6s; }
@@ -4419,6 +4431,14 @@ textarea.add-input { resize: none; }
 .couple-closet-item.is-on { border-color: #F2789A; background: #FFF1F5; }
 .couple-closet-item.is-locked { cursor: default; }
 .couple-closet-item.is-locked img { filter: grayscale(1) opacity(0.35); }
+.couple-closet-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; margin-bottom: 0.45rem; }
+.couple-closet-slots button {
+    position: relative; border: 1px solid #F3E3E8; background: #fff; color: #8A6070; border-radius: 999px; padding: 0.4rem 0.2rem;
+    font: inherit; font-size: 0.74rem; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.couple-closet-slots button.is-on { background: #FFF1F5; border-color: #F2789A; color: #C2456B; }
+.couple-closet-slots button.is-worn::after { content: ""; position: absolute; top: 3px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: #F2789A; }
+.couple-closet-worn { font-size: 0.72rem; color: #A08890; font-weight: 700; margin-bottom: 0.55rem; }
 .couple-earn { margin-top: 0.8rem; border: 1px solid #F3E3E8; border-radius: 12px; background: #FFFAFB; padding: 0.15rem 0.7rem; }
 .couple-earn summary { cursor: pointer; font-size: 0.8rem; font-weight: 800; color: #C2456B; padding: 0.5rem 0; list-style-position: inside; }
 .couple-earn ul { list-style: none; margin: 0; padding: 0; }

@@ -282,6 +282,22 @@ layout; the rules that matter:
   `.couple-pet-body`, which is what every pet animation now moves (not the `img`). Where it sits on each frame comes
   from `images/character/anchors.json` (made by `design/character-src/anchors.py` — rerun it after adding or
   redrawing any frame), followed on every frame swap by a MutationObserver on the image's `src`.
+- **Wearables by body part (v468)**: four slots worn together — 머리 (the head items above, still `pet.acc`), 목·가슴,
+  손에 들기, 옆에 두기 (`COUPLE_WEAR`, images in `images/character/wear/`, stored as `couple/pet/wear/{neck|hand|side}` and
+  `couple/pet/sib/wear/…`, one leaf PUT per change). Neck/hand positions come from `images/character/wear-anchors.json`
+  (`design/character-src/wear_anchors.py`: neck on the mint scarf or under the face, hand at the tip of the viewer-right
+  arm or the body's edge; none on love frames, no hand on sleep frames — rerun it with the head anchors after adding
+  frames). The side item sits outside `.couple-pet-body`, on the ground of the stage sprite, so it stays put while the
+  character dances or walks. Item art: `E:\AI\work\gen_wear.py` → `cut_wear.py`. The closet also lists how points
+  are earned (`COUPLE_EARN_RULES`, v467) — keep it in step with `couplePoints` and its helpers.
+- **Drag to spin (v468)**: dragging the character sideways turns it through 8 views, `turn-<stage>-<1..7>.webp`
+  (45° steps clockwise seen from above; frame 0 is `stage-<stage>.webp`), sib too. Made with Qwen-Image-Edit by
+  `E:\AI\work\gen_turn.py`, cut by `design/character-src/cut_turn.py` (each view scaled to the stage sprite's height);
+  the sibling's come from `design/character-src/recolor_sib.py` (a plain HSV shift of the body greens: the
+  Qwen recolor painted a face on the back views). `coupleWireSpin` takes the
+  sprite over (`.pet-spin` blocks `coupleAnimate`, blinks and the sleep loop), flings round to the front on release,
+  and a drag isn't a tap (`coupleJustSpun`). The pet has `data-no-swipe` and `touch-action: pan-y` so the tab swipe
+  and vertical scroll keep working. Frames load on the first touch. Worn items except the side one hide while turning.
 - The day's question index comes from a seeded shuffle of `COUPLE_QUESTIONS` (same on both phones);
   `daily/{date}/qi` overrides it only when someone swapped the question before anyone answered.
   Every question is answered by tapping a choice (`"질문|보기1|보기2…"`, or `"A vs B?"` for a balance

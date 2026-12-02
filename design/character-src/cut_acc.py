@@ -11,7 +11,7 @@ from PIL import Image
 import cut
 
 PICK = {"ribbon": 1, "santa": 1, "party": 2, "beret": 1, "star": 2, "heart": 2, "cherry": 1, "strawhat": 2,
-        "flower": 2, "crown": 1}
+        "flower": 2, "crown": 1, "cap": 1, "propeller": 2}
 OUT = "../../images/character/acc"
 
 if __name__ == "__main__":
