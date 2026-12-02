@@ -3434,6 +3434,8 @@ body {
 .couple-pet img.couple-wear { position: absolute; height: auto; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(90, 60, 40, 0.22)); }
 /* tall items (necktie, light stick) would cover the body at the anchor's width: cap the height, keep the width box */
 .couple-pet img.couple-wear.is-neck { max-height: 19%; transform: translate(-50%, -40%); }
+.couple-pet img.couple-wear.is-neck.is-hang { transform: translate(-50%, -4%); }
+.couple-pet img.couple-acc.is-hat { transform: translate(-50%, -72%) rotate(-14deg); }
 .couple-pet img.couple-wear.is-hand { max-height: 30%; transform: translate(-50%, -86%) rotate(10deg); transform-origin: 50% 86%; }
 .couple-pet img.couple-wear.is-side { transform: translate(-50%, -100%); pointer-events: none; }
 .couple-pet.pet-evolve img.couple-wear, .couple-pet.pet-egg img.couple-wear { display: none; }

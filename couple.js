@@ -60,24 +60,26 @@ const COUPLE_SIB_DEFAULT_NAME = "똑순이";
 // (couple/pet/acc, couple/pet/sib/acc). Positioned per frame from images/character/anchors.json.
 const COUPLE_ACCESSORIES = [
     { id: "ribbon", name: "리본", min: 70 }, { id: "star", name: "별 핀", min: 120 }, { id: "heart", name: "하트 핀", min: 180 },
-    { id: "cherry", name: "체리 핀", min: 250 }, { id: "flower", name: "데이지 핀", min: 330 }, { id: "beret", name: "베레모", min: 420 },
-    { id: "party", name: "파티 모자", min: 520 }, { id: "strawhat", name: "밀짚모자", min: 640 }, { id: "santa", name: "산타 모자", min: 800 },
-    { id: "crown", name: "티아라", min: 1000 },
-    { id: "cap", name: "야구모자", min: 90 }, { id: "propeller", name: "프로펠러 모자", min: 560 }
+    { id: "cherry", name: "체리 핀", min: 250 }, { id: "flower", name: "데이지 핀", min: 330 }, { id: "beret", name: "베레모", min: 420, hat: true },
+    { id: "party", name: "파티 모자", min: 520, hat: true }, { id: "strawhat", name: "밀짚모자", min: 640, hat: true }, { id: "santa", name: "산타 모자", min: 800, hat: true },
+    { id: "crown", name: "티아라", min: 1000, hat: true },
+    { id: "cap", name: "야구모자", min: 90, hat: true }, { id: "propeller", name: "프로펠러 모자", min: 560, hat: true }
 ];
 // v468: one item per body part, worn together. Head = COUPLE_ACCESSORIES above (stored as pet.acc, as before);
 // the others are images/character/wear/<id>.webp, stored as couple/pet/wear/{neck|hand|side} (and under
 // couple/pet/sib/wear/ for the sibling). Placed per frame from images/character/wear-anchors.json
 // (design/character-src/wear_anchors.py): neck on the scarf, hand at the tip of the viewer-right arm (none while
 // hugging a heart or asleep), side on the ground next to the stage sprite — that one stays put while it moves.
+// `hat` head items sit on the head's outline (anchors.json values 4-5) instead of the pin spot; `hang` neck items
+// (necktie, pendant, medal…) hang from the neck point rather than centring on it.
 const COUPLE_WEAR_SLOTS = [
     { id: "head", name: "머리" }, { id: "neck", name: "목·가슴" }, { id: "hand", name: "손에 들기" }, { id: "side", name: "옆에 두기" }
 ];
 const COUPLE_WEAR = [
     { id: "bowtie", slot: "neck", name: "나비넥타이", min: 40 }, { id: "clover", slot: "neck", name: "클로버 배지", min: 100 },
-    { id: "bell", slot: "neck", name: "방울", min: 160 }, { id: "pendant", slot: "neck", name: "하트 목걸이", min: 230 },
+    { id: "bell", slot: "neck", name: "방울", min: 160, hang: true }, { id: "pendant", slot: "neck", name: "하트 목걸이", min: 230, hang: true },
     { id: "corsage", slot: "neck", name: "꽃 코사지", min: 310 }, { id: "starbadge", slot: "neck", name: "별 배지", min: 450 },
-    { id: "medal", slot: "neck", name: "금메달", min: 900 },
+    { id: "medal", slot: "neck", name: "금메달", min: 900, hang: true },
     { id: "lollipop", slot: "hand", name: "막대사탕", min: 30 }, { id: "coffee", slot: "hand", name: "버블티", min: 90 },
     { id: "icecream", slot: "hand", name: "아이스크림", min: 150 }, { id: "bouquet", slot: "hand", name: "튤립 꽃다발", min: 220 },
     { id: "letter", slot: "hand", name: "러브레터", min: 290 }, { id: "cotton", slot: "hand", name: "솜사탕", min: 380 },
@@ -87,7 +89,7 @@ const COUPLE_WEAR = [
     { id: "cake", slot: "side", name: "케이크", min: 350 }, { id: "snowman", slot: "side", name: "눈사람", min: 500 },
     { id: "starballoon", slot: "side", name: "별 풍선", min: 750 },
     // v468b: toys too, not only pink things
-    { id: "necktie", slot: "neck", name: "넥타이", min: 70 }, { id: "whistle", slot: "neck", name: "호루라기", min: 200 },
+    { id: "necktie", slot: "neck", name: "넥타이", min: 70, hang: true }, { id: "whistle", slot: "neck", name: "호루라기", min: 200, hang: true },
     { id: "watergun", slot: "hand", name: "물총", min: 60 }, { id: "airplane", slot: "hand", name: "종이비행기", min: 120 },
     { id: "sword", slot: "hand", name: "장난감 칼", min: 260 }, { id: "gamepad", slot: "hand", name: "게임패드", min: 420 },
     { id: "blocks", slot: "side", name: "장난감 블록", min: 35 }, { id: "car", slot: "side", name: "장난감 자동차", min: 110 },
@@ -1738,7 +1740,7 @@ let coupleAnchors = null, coupleAnchorsLoading = null;
 function coupleLoadAnchors() {
     if (coupleAnchors) return Promise.resolve(coupleAnchors);
     if (!coupleAnchorsLoading) {
-        const get = f => fetch(`${COUPLE_CHAR_BASE}${f}?v=468`).then(r => r.json()).catch(() => ({}));
+        const get = f => fetch(`${COUPLE_CHAR_BASE}${f}?v=469`).then(r => r.json()).catch(() => ({}));
         coupleAnchorsLoading = Promise.all([get("anchors.json"), get("wear-anchors.json")])
             .then(([head, wear]) => (coupleAnchors = { head, wear }));
     }
@@ -1750,9 +1752,11 @@ function coupleFrameKey(img) { return (img.getAttribute("src") || "").replace(/^
 function couplePlaceWear(img, el, slot) {
     if (!img || !el || el.hidden) return;
     const key = coupleFrameKey(img);
-    const a = !coupleAnchors ? null : slot === "head" ? coupleAnchors.head[key]
+    let a = !coupleAnchors ? null : slot === "head" ? coupleAnchors.head[key]
         : ((coupleAnchors.wear[key] || {})[slot === "neck" ? "n" : "h"]);
     if (!a) { el.style.visibility = "hidden"; return; }
+    // Hats (v468) sit on the head's outline: anchors.json values 4-5, when the file has them.
+    if (slot === "head" && el.classList.contains("is-hat") && a.length >= 5) a = [a[3], a[4], a[2]];
     el.style.visibility = "";
     el.style.left = `${a[0]}%`; el.style.top = `${a[1]}%`; el.style.width = `${a[2]}%`;
 }
@@ -1783,6 +1787,8 @@ function coupleWireWear(prefix, which) {
         if (!item) { el.hidden = true; continue; }
         any = true;
         el.src = coupleWearSrc(item);
+        el.classList.toggle("is-hat", !!item.hat);      // head: brim on the outline
+        el.classList.toggle("is-hang", !!item.hang);    // neck: hangs from the point instead of centring on it
         el.hidden = false;
         el.style.visibility = "hidden";
     }

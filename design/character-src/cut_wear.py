@@ -16,7 +16,8 @@ PICK = {k: 1 for k in ("bowtie clover bell pendant corsage starbadge medal lolli
                        "gamepad blocks car robot dino soccer rocket").split()}
 PICK["necktie"] = 3
 OUT = "../../images/character/wear"
-NO_RIM = {"necktie"}   # drawn as a sticker with a white border every time
+NO_RIM = {"necktie"}
+FLIP = {"watergun"}    # drawn facing the body; held in the right hand it should point away   # drawn as a sticker with a white border every time
 
 
 def strip_rim(rgba):
@@ -44,6 +45,8 @@ if __name__ == "__main__":
         rgba = cut.keep_main(cut.to_rgba(a, cut.background_mask(a)), False)
         if key in NO_RIM:
             rgba = strip_rim(rgba)
+        if key in FLIP:
+            rgba = rgba[:, ::-1].copy()
         ys, xs = np.nonzero(rgba[..., 3] > 0)
         im = Image.fromarray(rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA")
         im.thumbnail((220, 220), Image.LANCZOS)

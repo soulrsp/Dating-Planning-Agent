@@ -113,8 +113,9 @@ def frame_anchors(path, name):
     base = name.split("/")[-1]
     if base.startswith("stage-") and "blink" not in base:
         ys, xs = np.nonzero(a)
-        gx = min(xs.max() + bw * 0.2, W * 0.97)
-        out["s"] = [round(gx / W * 100, 1), round((ys.max() + 1) / H * 100, 1), round(bw * 0.46 / W * 100, 1)]
+        sw = bw * 0.46
+        gx = min(xs.max() + bw * 0.2, W * 0.99 - sw / 2)   # keep the whole item inside the pet box
+        out["s"] = [round(gx / W * 100, 1), round((ys.max() + 1) / H * 100, 1), round(sw / W * 100, 1)]
     return out
 
 
@@ -143,7 +144,7 @@ if __name__ == "__main__":
     out, order = {}, []
     for path in sorted(glob.glob(f"{ROOT}/*.webp") + glob.glob(f"{ROOT}/sib/*.webp")):
         name = os.path.relpath(path, ROOT).replace("\\", "/")
-        if name.startswith("sticker-") or name in ("stage-0.webp",) or name.startswith("turn"):
+        if name.startswith("sticker-") or name in ("stage-0.webp",) or "turn-" in name:
             continue
         v = frame_anchors(path, name)
         if v:

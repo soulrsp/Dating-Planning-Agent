@@ -155,6 +155,11 @@ without a Naver key configured.
 
 All tabs scroll inside one `main.main-content`; `switchTab` keeps each tab's own scroll position (`tabScrollTops`, v465)
 and tapping the open tab scrolls it to the top.
+**Back button (v469):** every tab switch (`auraHistoryTab` in `switchTab`) and every popup that opens (any
+`.modal-overlay` gaining `active`, watched by one MutationObserver in `auraBackNav`) pushes a history entry, so the
+Android back key / browser Back closes the top popup (by clicking its own close button) and then walks back through
+tabs. A popup closed from inside pops its own entry. New popups need nothing extra as long as they are a
+`.modal-overlay` toggled with `active` and have a `.modal-close` (or a button whose onclick mentions "close").
 Every tab opens with a gradient hero card (`.tab-hero`, filled by its renderer) and a tools row (`.tab-search` +
 `.tab-round-btn`). 위시리스트 = one-line rows grouped 다가오는 약속 / 언젠가 / 지난 날짜 that open in place
 (`wishRowHtml`, open state in `wishOpenRows`). 다녀온 곳 = full-width photo cards grouped by month (two photos side by side, both comments; v446)
@@ -287,7 +292,10 @@ layout; the rules that matter:
   `couple/pet/sib/wear/…`, one leaf PUT per change). Neck/hand positions come from `images/character/wear-anchors.json`
   (`design/character-src/wear_anchors.py`: neck on the mint scarf or under the face, hand at the tip of the viewer-right
   arm or the body's edge; none on love frames, no hand on sleep frames — rerun it with the head anchors after adding
-  frames). The side item sits outside `.couple-pet-body`, on the ground of the stage sprite, so it stays put while the
+  frames). Head items marked `hat` sit on the head's outline (anchors.json values 4-5, from a stricter body shape
+that drops the adult's big leaves) instead of the pin spot; neck items marked `hang` hang from the neck point. Check
+item placement with `design/character-src/wear_preview.py <slot> out.png`, which draws every item on sample frames
+the way the CSS does. The side item sits outside `.couple-pet-body`, on the ground of the stage sprite, so it stays put while the
   character dances or walks. Item art: `E:\AI\work\gen_wear.py` → `cut_wear.py`. The closet also lists how points
   are earned (`COUPLE_EARN_RULES`, v467) — keep it in step with `couplePoints` and its helpers.
 - **Drag to spin (v468)**: dragging the character sideways turns it through 8 views, `turn-<stage>-<1..7>.webp`

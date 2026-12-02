@@ -1080,6 +1080,92 @@ const AURA_TAB_ORDER = ["dashboard", "wishlist", "visited", "gallery", "ai-plann
     }, { passive: true });
 })();
 
+// Back button (Android / browser, v469). Without history entries the Galaxy back key closed the whole app. Now every
+// tab switch and every popup (.modal-overlay.active) adds one, so Back closes the top popup first, then walks back
+// through the tabs; on the first entry it leaves the app as before. Popups are watched in one place (a
+// MutationObserver on their class) instead of in each of the ~26 open/close functions:
+// - a popup that opens pushes {auraModal}; one closed by its own ✕ / save pops that entry again (history.back(),
+//   whose popstate is skipped);
+// - Back with a popup open presses that popup's own close button (so its clean-up runs), falling back to removing
+//   `active`; if the popup stays open (e.g. it asked to confirm), its entry is pushed again.
+let auraHistoryFromPop = false;
+function auraHistoryTab(tabId) {
+    if (auraHistoryFromPop) return;
+    try { history.pushState(Object.assign({}, history.state, { auraTab: tabId, auraModal: null }), ""); } catch (_) { }
+}
+(function auraBackNav() {
+    try { history.replaceState(Object.assign({}, history.state, { auraTab: currentActiveTab, auraModal: null }), ""); } catch (_) { }
+    let skipPops = 0, seq = 0;
+    const closedByBack = new WeakSet();
+    const keyOf = el => el.dataset.auraHist || (el.dataset.auraHist = el.id || `m${++seq}`);
+    const openStack = [], pending = [];
+    const pushModal = el => {
+        try { history.pushState(Object.assign({}, history.state, { auraTab: currentActiveTab, auraModal: keyOf(el) }), ""); } catch (_) { }
+    };
+    const topModal = () => {
+        const open = [...document.querySelectorAll(".modal-overlay.active")];
+        if (!open.length) return null;
+        // The most recently opened one that is still open; else the last in the page.
+        for (let i = openStack.length - 1; i >= 0; i--) if (open.includes(openStack[i])) return openStack[i];
+        return open[open.length - 1];
+    };
+    const closeModal = el => {
+        const btn = el.querySelector(".modal-close")
+            || [...el.querySelectorAll("button[onclick]")].find(b => /close/i.test(b.getAttribute("onclick") || ""));
+        if (btn) btn.click();
+        else el.classList.remove("active");
+    };
+    const onChange = el => {
+        const open = el.classList.contains("active");
+        const idx = openStack.indexOf(el);
+        if (open && idx < 0) {
+            openStack.push(el);
+            // One popup handing over to another: wait until the closed one's history.back() has landed.
+            if (skipPops > 0) pending.push(el);
+            else pushModal(el);
+        } else if (!open && idx >= 0) {
+            openStack.splice(idx, 1);
+            if (closedByBack.has(el)) { closedByBack.delete(el); return; }
+            // Closed from inside the popup: drop its history entry if it's the current one.
+            if (history.state && history.state.auraModal === keyOf(el)) { skipPops++; history.back(); }
+        }
+    };
+    const start = () => {
+        new MutationObserver(list => {
+            for (const m of list) {
+                const el = m.target;
+                if (el.classList && el.classList.contains("modal-overlay")) onChange(el);
+            }
+        }).observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true });
+        document.querySelectorAll(".modal-overlay.active").forEach(onChange);
+    };
+    if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+    window.addEventListener("popstate", e => {
+        if (skipPops > 0) {
+            skipPops--;
+            if (!skipPops) pending.splice(0).forEach(el => { if (el.classList.contains("active")) pushModal(el); });
+            return;
+        }
+        const top = topModal();
+        if (top) {
+            closedByBack.add(top);
+            closeModal(top);
+            setTimeout(() => {
+                if (!top.classList.contains("active")) return;
+                // It didn't close (a confirm, a running upload…): keep a Back entry for it.
+                closedByBack.delete(top);
+                try { history.pushState(Object.assign({}, history.state, { auraModal: keyOf(top) }), ""); } catch (_) { }
+            }, 400);
+            return;
+        }
+        const tab = (e.state && e.state.auraTab) || "dashboard";
+        if (tab !== currentActiveTab && document.getElementById(`tab-${tab}`)) {
+            auraHistoryFromPop = true;
+            try { switchTab(tab); } finally { auraHistoryFromPop = false; }
+        }
+    });
+})();
+
 // Each tab keeps its own scroll position: all tabs share one scrolling <main>, so without this a tab
 // opened at wherever the previous one had been scrolled to (mid-settings after a long 다녀온 곳).
 const tabScrollTops = {};
@@ -1098,8 +1184,10 @@ function switchTab(tabId) {
         else scroller.scrollTop = tabScrollTops[tabId] || 0;
     }
 
+    const prevTab = currentActiveTab;
     currentActiveTab = tabId;
-    
+    if (prevTab !== tabId) auraHistoryTab(tabId); // Back returns here (v469)
+
     // Page Title Update
     const titleTextMap = {
         "dashboard": "러블리 대시보드 Overview",
@@ -1116,8 +1204,8 @@ function switchTab(tabId) {
     if (tabId === "dashboard") {
         setTimeout(() => {
             if (isNaverMapActive && map) {
-                naver.maps.Event.trigger(map, 'resize');
-            } else if (map) {
+                if (window.naver && naver.maps && naver.maps.Event) naver.maps.Event.trigger(map, 'resize'); // SDK can fail to load (key/domain)
+            } else if (map && typeof map.invalidateSize === "function") {
                 map.invalidateSize();
             }
         }, 120);
