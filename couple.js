@@ -1356,10 +1356,41 @@ async function coupleTalkReply(text) {
         return fallback;
     }
 }
+// v470: the 말 걸기 sheet's one-tap phrases. Four fixed, then two that change: one for the time of day and one for
+// the day itself (anniversary, partner online, nearly the next stage, weekend, else one of a pool picked by date,
+// the same on both phones). Emoji stay at Unicode 12 or older.
+const COUPLE_TALK_FIXED = ["안녕! 👋", "오늘 기분 어때?", "사랑해 💚", "같이 놀자!"];
+const COUPLE_TALK_POOL = ["배고파 🍙", "심심해~", "칭찬해 줘!", "노래 불러 줘 🎵", "오늘도 고마워", "나 오늘 잘했지?", "꼭 안아 줘 🤗", "재밌는 얘기 해 줘"];
+function coupleTalkQuick() {
+    const now = new Date(), h = now.getHours(), dow = now.getDay();
+    const timeLine = h >= 5 && h < 10 ? "좋은 아침! ☀️" : h < 14 && h >= 10 ? "점심 먹었어?" : h < 18 && h >= 14 ? "오후엔 뭐 해?"
+        : h < 22 && h >= 18 ? "오늘 하루 어땠어?" : "잘 자, 내일 봐 🌙";
+    let dayLine = null;
+    try { if (coupleEventsOnDate(startOfLocalDay(now)).length) dayLine = "오늘 우리 기념일이야! 🎉"; } catch (_) { }
+    const other = couple.me ? coupleOther(couple.me) : null;
+    if (!dayLine && other && coupleIsOnline(other)) dayLine = `${coupleName(other)}도 지금 여기 있어!`;
+    if (!dayLine) {
+        const pts = couplePoints(), next = COUPLE_STAGES[coupleStageFor(pts) + 1];
+        if (next && next.min - pts <= 10) dayLine = `곧 '${next.name}' 단계야!`;
+    }
+    if (!dayLine && (dow === 0 || dow === 6)) dayLine = "주말에 뭐 하고 놀까?";
+    if (!dayLine && dow === 5) dayLine = "내일은 주말이다!";
+    if (!dayLine) {
+        const ymd = coupleYmd(now);
+        let seed = 0;
+        for (const c of ymd) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+        dayLine = COUPLE_TALK_POOL[seed % COUPLE_TALK_POOL.length];
+    }
+    return COUPLE_TALK_FIXED.map(t => ({ t })).concat([{ t: timeLine, pick: true }, { t: dayLine, pick: true }]);
+}
 window.coupleOpenTalk = function() {
     if (!couple.me || typeof openCommentSheet !== "function") return;
     const stage = coupleStageFor(couplePoints());
     openCommentSheet({
+        quick: coupleTalkQuick(),
+        quickTitle: "자주 하는 말 · 누르면 바로 보내져요",
+        placeholder: "직접 말 걸기…",
+        saveLabel: "보내기",
         title: `${couplePetName()}에게 한마디`,
         meta: `${COUPLE_STAGES[stage].name} · 하루 한 번 +1점`,
         label: `💬 ${coupleName(couple.me)}의 한마디`,

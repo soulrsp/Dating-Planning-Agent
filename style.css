@@ -4276,6 +4276,17 @@ textarea.add-input { resize: none; }
 .cs-thumb { flex: none; width: 48px; height: 48px; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
 .cs-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cs-hint { font-size: 0.68rem; color: var(--color-text-low); margin: 0.3rem 0.1rem 0; }
+/* v470: one-tap phrases in the 명똑똑 말 걸기 sheet */
+.cs-quick { margin: 0.1rem 0 0.7rem; }
+.cs-quick-title { font-size: 0.72rem; font-weight: 800; color: var(--color-text-med); margin: 0 0.1rem 0.4rem; }
+.cs-quick-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.cs-quick-btn {
+    border: 1.5px solid #CFE3B8; background: #F4F9EC; color: #3E6A1F; border-radius: 14px; padding: 0.55rem 0.5rem;
+    font: inherit; font-size: 0.8rem; font-weight: 800; cursor: pointer; text-align: center; line-height: 1.3;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+}
+.cs-quick-btn:active { transform: scale(0.97); }
+.cs-quick-btn.is-pick { border-color: #F4C0D1; background: #FFF1F5; color: #C2456B; }
 /* drawn picture stickers in the studio tray (v453) */
 .studio-sticker-btn img { width: 78%; height: 78%; object-fit: contain; display: block; margin: auto; pointer-events: none; }
 

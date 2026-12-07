@@ -3968,11 +3968,29 @@ window.openCommentSheet = function(opts) {
     thumb.style.background = opts.tint || "#FBEAF0";
     thumb.innerHTML = opts.thumb ? `<img src="${escapeHtml(opts.thumb)}" alt="">` : (opts.icon || "💬");
     ta.value = opts.value || "";
+    ta.placeholder = opts.placeholder || "오늘 어땠어요?";
+    const saveBtn = document.getElementById("cs-save");
+    if (saveBtn) saveBtn.textContent = opts.saveLabel || "저장";
+    // opts.quick (v470): one-tap phrases above the text box, [{ t, pick }] — tapping one sends it as is.
+    const quick = document.getElementById("cs-quick");
+    const list = Array.isArray(opts.quick) ? opts.quick : [];
+    if (quick) {
+        quick.hidden = !list.length;
+        quick.innerHTML = list.length ? `<div class="cs-quick-title">${escapeHtml(opts.quickTitle || "자주 하는 말")}</div>
+            <div class="cs-quick-row">${list.map((q, i) => `<button type="button" class="cs-quick-btn${q.pick ? " is-pick" : ""}" data-i="${i}">${escapeHtml(q.t)}</button>`).join("")}</div>` : "";
+        quick.onclick = e => {
+            const b = e.target.closest && e.target.closest(".cs-quick-btn");
+            if (!b || !list[+b.dataset.i]) return;
+            ta.value = list[+b.dataset.i].t;
+            saveCommentSheet();
+        };
+    }
     const f = emojiFields.get("cs-text");
     if (f) { emojiFieldReset("cs-text"); f.front = opts.front || []; emojiRenderChips("cs-text"); }
     sheet.classList.add("active");
     if (window.lucide) lucide.createIcons();
-    setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {} }, 80);
+    // With quick phrases the keyboard would cover them, so the text box waits for a tap.
+    if (!list.length) setTimeout(() => { try { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {} }, 80);
 };
 window.quickEditComment = async function(id, partnerKey) {
     const place = await db.places.get(id);
