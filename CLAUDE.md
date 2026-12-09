@@ -273,9 +273,10 @@ layout; the rules that matter:
   character's voice (`callGeminiRaw(..., { lite: true })` tries the -lite models first and doesn't touch the
   planner's remembered model; stock lines on no key / error / 20s). Saved as `daily/{date}/talk/{A|B}` =
   {t, r, at} (the day's latest), +1 point a day if either talked, shown to the partner once as a bubble when
-  they open the card (`couple.pendingTalk`), and listed in 지난 질문. Since v470 the sheet opens with six one-tap phrases above the
-  text box (`coupleTalkQuick`: four fixed `COUPLE_TALK_FIXED`, one by time of day, one by the day — anniversary,
-  partner online, nearly the next stage, weekend, else `COUPLE_TALK_POOL` seeded by date); `openCommentSheet` takes
+  they open the card (`couple.pendingTalk`), and listed in 지난 질문. Since v470 the sheet opens with one-tap phrases above the
+  text box (`coupleTalkQuick`: four fixed `COUPLE_TALK_FIXED`, then `COUPLE_TALK_DYNAMIC` = 4 changing ones since v471 —
+  one by time of day, any that fit the day (anniversary, partner online, nearly the next stage, weekend / Friday), the
+  rest from `COUPLE_TALK_POOL` shuffled by date + time slot, so they turn over through the day and match on both phones); `openCommentSheet` takes
   `quick` / `quickTitle` / `placeholder` / `saveLabel` for that, and skips the auto-focus when phrases are shown.
 - **After 전설 (v462)**: stars, one per 100 points past 800 (`coupleStars`, celebrated once per device via
   `aura_couple_stars_{room}`). 전설 also brings a pink little sibling, `couple/pet/sib` = {bornAt, base, name, acc},

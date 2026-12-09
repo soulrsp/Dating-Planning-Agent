@@ -1356,32 +1356,39 @@ async function coupleTalkReply(text) {
         return fallback;
     }
 }
-// v470: the 말 걸기 sheet's one-tap phrases. Four fixed, then two that change: one for the time of day and one for
-// the day itself (anniversary, partner online, nearly the next stage, weekend, else one of a pool picked by date,
-// the same on both phones). Emoji stay at Unicode 12 or older.
+// v470: the 말 걸기 sheet's one-tap phrases. Four fixed, then four that change (v471, was two): one for the time of
+// day, whatever fits the day (anniversary, partner online, nearly the next stage, weekend / Friday), and the rest
+// from a pool picked by date and time slot, so they turn over through the day and match on both phones.
+// Emoji stay at Unicode 12 or older.
 const COUPLE_TALK_FIXED = ["안녕! 👋", "오늘 기분 어때?", "사랑해 💚", "같이 놀자!"];
-const COUPLE_TALK_POOL = ["배고파 🍙", "심심해~", "칭찬해 줘!", "노래 불러 줘 🎵", "오늘도 고마워", "나 오늘 잘했지?", "꼭 안아 줘 🤗", "재밌는 얘기 해 줘"];
+const COUPLE_TALK_POOL = ["배고파 🍙", "심심해~", "칭찬해 줘!", "노래 불러 줘 🎵", "오늘도 고마워", "나 오늘 잘했지?",
+    "꼭 안아 줘 🤗", "재밌는 얘기 해 줘", "보고 싶어 🥺", "춤 춰 줘! 💃", "오늘 뭐 먹지?", "나 피곤해 😪",
+    "힘내자! 💪", "우리 어디 놀러 갈까?", "비밀 하나 알려 줘", "너 최고야 👍"];
+const COUPLE_TALK_DYNAMIC = 4;
 function coupleTalkQuick() {
     const now = new Date(), h = now.getHours(), dow = now.getDay();
-    const timeLine = h >= 5 && h < 10 ? "좋은 아침! ☀️" : h < 14 && h >= 10 ? "점심 먹었어?" : h < 18 && h >= 14 ? "오후엔 뭐 해?"
-        : h < 22 && h >= 18 ? "오늘 하루 어땠어?" : "잘 자, 내일 봐 🌙";
-    let dayLine = null;
-    try { if (coupleEventsOnDate(startOfLocalDay(now)).length) dayLine = "오늘 우리 기념일이야! 🎉"; } catch (_) { }
+    const slot = h >= 5 && h < 10 ? 0 : h >= 10 && h < 14 ? 1 : h >= 14 && h < 18 ? 2 : h >= 18 && h < 22 ? 3 : 4;
+    const lines = [["좋은 아침! ☀️", "점심 먹었어?", "오후엔 뭐 해?", "오늘 하루 어땠어?", "잘 자, 내일 봐 🌙"][slot]];
+    try { if (coupleEventsOnDate(startOfLocalDay(now)).length) lines.push("오늘 우리 기념일이야! 🎉"); } catch (_) { }
     const other = couple.me ? coupleOther(couple.me) : null;
-    if (!dayLine && other && coupleIsOnline(other)) dayLine = `${coupleName(other)}도 지금 여기 있어!`;
-    if (!dayLine) {
+    if (other && coupleIsOnline(other)) lines.push(`${coupleName(other)}도 지금 여기 있어!`);
+    try {
         const pts = couplePoints(), next = COUPLE_STAGES[coupleStageFor(pts) + 1];
-        if (next && next.min - pts <= 10) dayLine = `곧 '${next.name}' 단계야!`;
+        if (next && next.min - pts <= 10) lines.push(`곧 '${next.name}' 단계야!`);
+    } catch (_) { }
+    if (dow === 0 || dow === 6) lines.push("주말에 뭐 하고 놀까?");
+    else if (dow === 5) lines.push("내일은 주말이다!");
+    // fill the rest from the pool: a seeded shuffle of it by date + time slot
+    let seed = 0;
+    for (const c of coupleYmd(now) + "#" + slot) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    const pool = COUPLE_TALK_POOL.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+        seed = (seed * 1103515245 + 12345) >>> 0;
+        const j = seed % (i + 1);
+        [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    if (!dayLine && (dow === 0 || dow === 6)) dayLine = "주말에 뭐 하고 놀까?";
-    if (!dayLine && dow === 5) dayLine = "내일은 주말이다!";
-    if (!dayLine) {
-        const ymd = coupleYmd(now);
-        let seed = 0;
-        for (const c of ymd) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-        dayLine = COUPLE_TALK_POOL[seed % COUPLE_TALK_POOL.length];
-    }
-    return COUPLE_TALK_FIXED.map(t => ({ t })).concat([{ t: timeLine, pick: true }, { t: dayLine, pick: true }]);
+    for (const t of pool) { if (lines.length >= COUPLE_TALK_DYNAMIC) break; if (!lines.includes(t)) lines.push(t); }
+    return COUPLE_TALK_FIXED.map(t => ({ t })).concat(lines.slice(0, COUPLE_TALK_DYNAMIC).map(t => ({ t, pick: true })));
 }
 window.coupleOpenTalk = function() {
     if (!couple.me || typeof openCommentSheet !== "function") return;
