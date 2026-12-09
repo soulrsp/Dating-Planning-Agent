@@ -424,6 +424,10 @@ first), `thinking` ("low"/"minimal" → `thinkingConfig.thinkingLevel`; a model 
 and `timeoutMs`. Its optional
 4th argument `extraParts` (e.g. `[{ inlineData: { mimeType, data } }]`) sends images with the prompt.
 The flash models accept image input on the free tier.
+**Read the whole answer (v472):** one answer can arrive split over several `parts` (reading only `parts[0]` saved
+명똑똑's reply cut mid-word), so `callGeminiRaw` joins every text part except `thought` ones, and a
+`finishReason: "MAX_TOKENS"` answer counts as a failure that moves on to the next model. 명똑똑's reply also has to
+look finished (`coupleTalkLooksDone`) and be ≤80 characters, or a stock line is saved instead of a half sentence.
 
 ## The `notes` field convention
 

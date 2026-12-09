@@ -1336,6 +1336,15 @@ function coupleShowTalkBubble(html, ms = 4500) {
     clearTimeout(coupleTalkBubbleTimer);
     coupleTalkBubbleTimer = setTimeout(() => { b.classList.add("is-out"); setTimeout(() => b.remove(), 400); }, ms);
 }
+// v472: a backstop for a reply cut off mid-word ("…잎사귀만큼 무"): it must end in punctuation, an emoji or a
+// syllable a casual Korean sentence ends on. Anything else gets a stock line rather than being saved half-done.
+const COUPLE_TALK_ENDINGS = "다요야어아해지게네래자까걸거줘고나니데라군세냐마여웅응앙용죠써돼봐와워지돼잉롱ㅎㅋ";
+function coupleTalkLooksDone(s) {
+    const t = s.replace(/[\s‍️]+$/u, "");
+    const last = Array.from(t).pop() || "";
+    if (/[.!?~…♡♥)\]]/.test(last) || /\p{Extended_Pictographic}/u.test(last)) return true;
+    return COUPLE_TALK_ENDINGS.includes(last);
+}
 async function coupleTalkReply(text) {
     const fallback = COUPLE_TALK_FALLBACK[Math.floor(Math.random() * COUPLE_TALK_FALLBACK.length)];
     if (typeof callGeminiRaw !== "function" || typeof geminiApiKey === "undefined" || !geminiApiKey) return fallback;
@@ -1350,7 +1359,9 @@ async function coupleTalkReply(text) {
         ]);
         const line = String(out || "").split("\n").map(l => l.trim()).filter(Boolean)[0] || "";
         const clean = line.replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
-        return clean ? Array.from(clean).slice(0, 60).join("") : fallback;
+        // too long is a stock line too: cutting it at a fixed length would be the same half sentence
+        if (!clean || !coupleTalkLooksDone(clean) || Array.from(clean).length > 80) return fallback;
+        return clean;
     } catch (e) {
         console.warn("[Couple] talk reply fell back:", e);
         return fallback;

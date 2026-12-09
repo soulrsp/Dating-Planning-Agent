@@ -2723,8 +2723,17 @@ async function callGeminiRaw(userPrompt, systemInstruction = "", isJsonMode = tr
             }
 
             const data = await response.json();
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!text) throw new Error("AI 응답 데이터가 비어있습니다.");
+            // v472: one answer can come back split over several parts ("…잎사귀만큼 무" + "척 사랑해"); reading only
+            // parts[0] stored half a sentence. Join every text part, leaving out thought summaries.
+            const cand = data.candidates?.[0];
+            const text = (cand?.content?.parts || []).filter(p => typeof p.text === "string" && !p.thought).map(p => p.text).join("");
+            if (cand?.finishReason === "MAX_TOKENS") {
+                // cut off mid-answer: half a JSON course or a half sentence is worse than the next model's try
+                console.warn(`[Gemini API] Model ${modelName} stopped at its token limit, trying next candidate...`);
+                lastError = new Error(`${modelName} 응답이 중간에 끊김`);
+                continue;
+            }
+            if (!text.trim()) throw new Error("AI 응답 데이터가 비어있습니다.");
             if (!opts.lite) { try { localStorage.setItem(GEMINI_LAST_OK_KEY, modelName); } catch (_) { } } // a lite pick must not steer the planner
             return text;
         } catch (err) {
