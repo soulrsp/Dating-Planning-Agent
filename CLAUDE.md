@@ -168,7 +168,11 @@ place. Saving to 다녀온 곳 (v464): the add sheet has a [가고 싶은 곳 | 
 tab's ＋ opens it in visited mode) and the love map search's 📸 button opens the same name/date modal as 💖 in visited mode
 (`openMapQuickSave`). Both go through `saveVisitedPlace`: a same-name wishlist row becomes the visit (cloud nodes are keyed
 by name), a same-name visited row is refused, then the visit log (both comments + photos) opens. AI 플래너 = four tiles that open one field each (`coursePlan.openField`). Place photos open as a bottom
-sheet (`#modal-gallery-slider`, still driven by `openGallerySliderModal` / `updateGallerySliderUI`). Shared helpers:
+sheet (`#modal-gallery-slider`, still driven by `openGallerySliderModal` / `updateGallerySliderUI`).
+**Saving photos to the phone (v473):** iPhone Safari puts an `<a download>` file in the Files app, never in Photos (and a
+ZIP can't reach Photos at all), so on iOS the sheet's ⬇ 이 사진 / 📦 전체 and the memory gallery's 전체 다운로드 go through
+`sharePhotosToAlbum` (share sheet → "이미지 저장"). It must run straight from the tap: data-URL photos become files
+synchronously, with no database read or other await before `navigator.share`. Android and desktop keep the download. Shared helpers:
 `placeCategoryLook` (emoji, tint, Korean label), `shortPlaceDate`, `placeRegion`.
 
 ## `app.js` layout

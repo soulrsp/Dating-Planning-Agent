@@ -8387,14 +8387,22 @@ window.downloadPlacePhotosZip = async function(placeId) {
         placeName = (activePlaceInfo && activePlaceInfo.name) ? activePlaceInfo.name : "추억사진";
     }
 
-    if (photoList.length === 0) {
+    await savePlacePhotoList(photoList, placeName);
+};
+
+async function savePlacePhotoList(photoList, placeName) {
+    if (!photoList || photoList.length === 0) {
         showToast("다운로드할 사진이 없습니다 📷", "warning");
         return;
     }
+    const base = photoFileBase(placeName);
+    const shared = await sharePhotosToAlbum(photoList,
+        photoList.length === 1 ? [`${base}_추억사진`] : photoList.map((_, i) => `${base}_추억_${i + 1}`));
+    if (shared === "shared" || shared === "cancelled") return;
 
     if (photoList.length === 1) {
         downloadBase64Image(photoList[0], `${placeName}_추억사진.jpg`);
-        showToast(`'${placeName}' 사진 1장이 다운로드되었습니다! 📥`, "success");
+        showToast(AURA_IS_IOS ? "파일 앱 → 다운로드 폴더에 저장돼요 📁" : `'${placeName}' 사진 1장이 다운로드되었습니다! 📥`, "success");
     } else {
         try {
             showToast(`'${placeName}' 추억 사진 ${photoList.length}장을 압축 다운로드합니다... 📦`, "info");
@@ -8411,30 +8419,101 @@ window.downloadPlacePhotosZip = async function(placeId) {
             document.body.appendChild(downloadAnchor);
             downloadAnchor.click();
             document.body.removeChild(downloadAnchor);
-            showToast("모든 사진 다운로드 완료! 💖", "success");
+            showToast(AURA_IS_IOS ? "압축 파일은 파일 앱 → 다운로드 폴더에 저장돼요 📁" : "모든 사진 다운로드 완료! 💖", "success");
         } catch(e) {
             photoList.forEach((pSrc, idx) => downloadBase64Image(pSrc, `${placeName}_${idx+1}.jpg`));
             showToast("사진 다운로드가 시작되었습니다! 📥", "success");
         }
     }
-};
+}
 
-window.downloadCurrentSliderPhoto = function() {
+window.downloadCurrentSliderPhoto = async function() {
     if (!activeGalleryPhotos || activeGalleryPhotos.length === 0) return;
     const currentSrc = activeGalleryPhotos[activePhotoIndex];
     const placeTitle = activePlaceInfo ? activePlaceInfo.name : "추억사진";
-    downloadBase64Image(currentSrc, `${placeTitle}_사진_${activePhotoIndex + 1}.jpg`);
-    showToast("현재 확대된 고화질 사진이 다운로드되었습니다! 📥", "success");
+    const name = `${photoFileBase(placeTitle)}_사진_${activePhotoIndex + 1}`;
+    const shared = await sharePhotosToAlbum([currentSrc], [name]);
+    if (shared === "shared" || shared === "cancelled") return;
+    downloadBase64Image(currentSrc, `${name}.jpg`);
+    showToast(AURA_IS_IOS ? "파일 앱 → 다운로드 폴더에 저장돼요 📁" : "현재 확대된 고화질 사진이 다운로드되었습니다! 📥", "success");
 };
 
 window.downloadPlacePhotosZipFromSlider = async function() {
+    // The sheet already holds this place's photos: use them as they are, so the iPhone share sheet
+    // still counts as "right after the tap" (no database read in between).
+    if (activeGalleryPhotos && activeGalleryPhotos.length > 0) {
+        await savePlacePhotoList(activeGalleryPhotos, (activePlaceInfo && activePlaceInfo.name) || "추억사진");
+        return;
+    }
     const targetId = activePlaceInfo ? activePlaceInfo.id : null;
     await window.downloadPlacePhotosZip(targetId);
 };
 
+// ── Saving photos to the phone's album ──
+// iPhone Safari saves an <a download> file to the Files app (다운로드 folder), never to Photos, and a
+// ZIP can't reach Photos at all. The share sheet's "이미지 저장" is the only way a web page gets a
+// picture into the iPhone album, so on iOS photos go to navigator.share. It opens only right after a
+// tap, so data-URL photos are turned into files synchronously (atob), with no await before share().
+// Android and desktop keep the plain download, which already lands where people look for it.
+const AURA_IS_IOS = /iP(hone|od|ad)/.test(navigator.platform || "")
+    || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+function photoFileBase(name) {
+    return String(name || "추억사진").replace(/[/\\?%*:|"<>.]/g, "_").trim() || "추억사진";
+}
+
+function photoDataUrlToFile(src, base) {
+    const comma = src.indexOf(",");
+    const mime = (src.slice(0, comma).match(/^data:([^;,]+)/) || [])[1] || "image/jpeg";
+    const bin = atob(src.slice(comma + 1));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ext = /png/.test(mime) ? "png" : /webp/.test(mime) ? "webp" : "jpg";
+    return new File([bytes], `${base}.${ext}`, { type: mime });
+}
+
+async function photoSrcToFile(src, base) {
+    if (typeof src === "string" && src.startsWith("data:")) return photoDataUrlToFile(src, base);
+    const blob = await fetch(src).then(r => r.blob());
+    const type = blob.type || "image/jpeg";
+    return new File([blob], `${base}.${/png/.test(type) ? "png" : "jpg"}`, { type });
+}
+
+// "shared" | "cancelled" (closed the sheet) | "unsupported" (not iOS / can't share files) | "failed"
+async function sharePhotosToAlbum(srcList, names) {
+    if (!AURA_IS_IOS || !navigator.canShare || !navigator.share) return "unsupported";
+    let files;
+    try {
+        files = srcList.every(s => typeof s === "string" && s.startsWith("data:"))
+            ? srcList.map((s, i) => photoDataUrlToFile(s, names[i]))
+            : await Promise.all(srcList.map((s, i) => photoSrcToFile(s, names[i])));
+    } catch (e) {
+        console.warn("[photo save] could not read photos:", e);
+        return "failed";
+    }
+    try { if (!navigator.canShare({ files })) return "unsupported"; } catch (e) { return "unsupported"; }
+    showToast(`공유 창에서 '이미지${files.length > 1 ? ` ${files.length}개` : ""} 저장'을 누르면 사진첩에 들어가요 📸`, "info");
+    try {
+        await navigator.share({ files });
+        return "shared";
+    } catch (e) {
+        if (e && e.name === "AbortError") return "cancelled";
+        console.warn("[photo save] share failed:", e);
+        return "failed";
+    }
+}
+
 function downloadBase64Image(base64Str, filename) {
     const a = document.createElement("a");
-    a.href = base64Str;
+    let url = base64Str;
+    // A blob URL downloads more reliably than a long data: URL (iPhone Safari often just opens those).
+    try {
+        if (typeof base64Str === "string" && base64Str.startsWith("data:")) {
+            url = URL.createObjectURL(photoDataUrlToFile(base64Str, "photo"));
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+    } catch (e) { url = base64Str; }
+    a.href = url;
     a.download = filename;
     document.body.appendChild(a);
     a.click();
@@ -8719,6 +8798,8 @@ window.downloadAllMemoryGalleryPhotos = async function() {
         showToast("다운로드할 메모리 사진이 없습니다.", "warning");
         return;
     }
+    const shared = await sharePhotosToAlbum(photosToDownload, photosToDownload.map((_, i) => `러블리_메모리_${i + 1}`));
+    if (shared === "shared" || shared === "cancelled") return;
 
     try {
         showToast(`러블리 메모리 대표 사진 ${photosToDownload.length}장을 압축 다운로드합니다... 📦`, "info");
