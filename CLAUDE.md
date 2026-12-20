@@ -162,7 +162,9 @@ tabs. A popup closed from inside pops its own entry. New popups need nothing ext
 `.modal-overlay` toggled with `active` and have a `.modal-close` (or a button whose onclick mentions "close").
 Every tab opens with a gradient hero card (`.tab-hero`, filled by its renderer) and a tools row (`.tab-search` +
 `.tab-round-btn`). 위시리스트 = one-line rows grouped 다가오는 약속 / 언젠가 / 지난 날짜 that open in place
-(`wishRowHtml`, open state in `wishOpenRows`). 다녀온 곳 = full-width photo cards grouped by month (two photos side by side, both comments; v446)
+(`wishRowHtml`, open state in `wishOpenRows`). Its search box also looks the words up on the map (v474,
+`wishHitsSchedule` → `lookupPlaceHits`, the add sheet's engines) and lists the places under `#wishlist-search-hits`
+with a 💖 담기 button into the love map's name/date modal (`saveMapSearchResult`). 다녀온 곳 = full-width photo cards grouped by month (two photos side by side, both comments; v446)
 (`visitedCardHtml`). 갤러리 = [추억 앨범 | 꾸민 사진] segments (`setGallerySeg`, per device) with photos grouped by
 place. Saving to 다녀온 곳 (v464): the add sheet has a [가고 싶은 곳 | 다녀온 곳] segment (`setAddPlaceMode`; the visited
 tab's ＋ opens it in visited mode) and the love map search's 📸 button opens the same name/date modal as 💖 in visited mode
@@ -303,7 +305,8 @@ layout; the rules that matter:
   frames). Head items marked `hat` sit on the head's outline (anchors.json values 4-5, from a stricter body shape
 that drops the adult's big leaves) instead of the pin spot; neck items marked `hang` hang from the neck point. Check
 item placement with `design/character-src/wear_preview.py <slot> out.png`, which draws every item on sample frames
-the way the CSS does. The side item sits outside `.couple-pet-body`, on the ground of the stage sprite, so it stays put while the
+the way the CSS does. Hand items marked `long` (racket, golf club; v475) may stand 46% of the body tall instead of 30%.
+`cut_acc.py` / `cut_wear.py` take a comma list of ids to cut only those (otherwise they rewrite every file). The side item sits outside `.couple-pet-body`, on the ground of the stage sprite, so it stays put while the
   character dances or walks. Item art: `E:\AI\work\gen_wear.py` → `cut_wear.py`. The closet also lists how points
   are earned (`COUPLE_EARN_RULES`, v467) — keep it in step with `couplePoints` and its helpers.
 - **Drag to spin (v468)**: dragging the character sideways turns it through 8 views, `turn-<stage>-<1..7>.webp`

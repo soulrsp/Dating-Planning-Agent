@@ -3437,6 +3437,7 @@ body {
 .couple-pet img.couple-wear.is-neck.is-hang { transform: translate(-50%, -4%); }
 .couple-pet img.couple-acc.is-hat { transform: translate(-50%, -72%) rotate(-14deg); }
 .couple-pet img.couple-wear.is-hand { max-height: 30%; transform: translate(-50%, -86%) rotate(10deg); transform-origin: 50% 86%; }
+.couple-pet img.couple-wear.is-hand.is-long { max-height: 46%; }
 .couple-pet img.couple-wear.is-side { transform: translate(-50%, -100%); pointer-events: none; }
 .couple-pet.pet-evolve img.couple-wear, .couple-pet.pet-egg img.couple-wear { display: none; }
 /* v468: drag sideways to turn it around (couple.js coupleWireSpin); vertical drags still scroll the page */
@@ -4062,6 +4063,19 @@ body {
 .wl-sec b { color: var(--color-primary); }
 .wl-list.card { padding: 0 !important; overflow: hidden; margin-bottom: 0.7rem; border-radius: 18px !important; }
 .wl-item + .wl-item { border-top: 1px solid rgba(255, 101, 132, 0.09); }
+/* v474: map hits under the wishlist search, each with its own 💖 담기 */
+.wl-search-hits:empty { display: none; }
+.wl-search-hits { margin-top: 0.4rem; }
+.wl-search-hits .add-hit-note { padding: 0 0.3rem 0.6rem; }
+.wl-hit { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.7rem 0.55rem 0.8rem; }
+.wl-hit + .wl-hit { border-top: 1px solid rgba(255, 101, 132, 0.09); }
+.wl-hit-ico { flex: none; width: 32px; height: 32px; border-radius: 11px; background: #FBEAF0; display: flex; align-items: center; justify-content: center; font-size: 0.95rem; }
+.wl-hit-txt { flex: 1; min-width: 0; }
+.wl-hit-txt b { display: block; font-size: 0.86rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-hit-txt b em { font-style: normal; font-size: 0.64rem; font-weight: 700; color: #D4537E; background: #FBEAF0; border-radius: 999px; padding: 0.05rem 0.4rem; vertical-align: 1px; }
+.wl-hit-txt small { display: block; font-size: 0.7rem; color: var(--color-text-med); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-hit-add { flex: none; font: inherit; font-size: 0.74rem; font-weight: 800; color: #fff; background: var(--color-primary); border: none; border-radius: 999px; padding: 0.38rem 0.7rem; cursor: pointer; box-shadow: 0 4px 10px rgba(255, 101, 132, 0.25); }
+.wl-hits-more { display: block; margin: -0.3rem 0 0.6rem auto; }
 .wl-row { width: 100%; display: flex; align-items: center; gap: 0.7rem; padding: 0.65rem 0.8rem; background: none; border: none; font: inherit; text-align: left; cursor: pointer; color: var(--color-text-high); }
 .wl-em { flex: none; width: 36px; height: 36px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.05rem; }
 .wl-t { flex: 1; min-width: 0; }

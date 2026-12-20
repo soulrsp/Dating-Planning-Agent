@@ -63,7 +63,10 @@ const COUPLE_ACCESSORIES = [
     { id: "cherry", name: "체리 핀", min: 250 }, { id: "flower", name: "데이지 핀", min: 330 }, { id: "beret", name: "베레모", min: 420, hat: true },
     { id: "party", name: "파티 모자", min: 520, hat: true }, { id: "strawhat", name: "밀짚모자", min: 640, hat: true }, { id: "santa", name: "산타 모자", min: 800, hat: true },
     { id: "crown", name: "티아라", min: 1000, hat: true },
-    { id: "cap", name: "야구모자", min: 90, hat: true }, { id: "propeller", name: "프로펠러 모자", min: 560, hat: true }
+    { id: "cap", name: "야구모자", min: 90, hat: true }, { id: "propeller", name: "프로펠러 모자", min: 560, hat: true },
+    // v475: tennis & golf
+    { id: "visor", name: "테니스 선캡", min: 110, hat: true },
+    { id: "golfcap", name: "골프 모자", min: 300, hat: true }
 ];
 // v468: one item per body part, worn together. Head = COUPLE_ACCESSORIES above (stored as pet.acc, as before);
 // the others are images/character/wear/<id>.webp, stored as couple/pet/wear/{neck|hand|side} (and under
@@ -94,7 +97,11 @@ const COUPLE_WEAR = [
     { id: "sword", slot: "hand", name: "장난감 칼", min: 260 }, { id: "gamepad", slot: "hand", name: "게임패드", min: 420 },
     { id: "blocks", slot: "side", name: "장난감 블록", min: 35 }, { id: "car", slot: "side", name: "장난감 자동차", min: 110 },
     { id: "soccer", slot: "side", name: "축구공", min: 170 }, { id: "dino", slot: "side", name: "공룡 인형", min: 240 },
-    { id: "robot", slot: "side", name: "로봇", min: 400 }, { id: "rocket", slot: "side", name: "로켓", min: 680 }
+    { id: "robot", slot: "side", name: "로봇", min: 400 }, { id: "rocket", slot: "side", name: "로켓", min: 680 },
+    // v475: tennis & golf (`long` hand items may stand taller than the usual 30 % cap)
+    { id: "racket", slot: "hand", name: "테니스 라켓", min: 80, long: true }, { id: "golfclub", slot: "hand", name: "골프채", min: 190, long: true },
+    { id: "tennisball", slot: "side", name: "테니스공", min: 45 }, { id: "golfball", slot: "side", name: "골프공", min: 140 },
+    { id: "golfbag", slot: "side", name: "골프백", min: 320 }, { id: "trophy", slot: "side", name: "우승 트로피", min: 560 }
 ];
 function coupleWearItems(slot) {
     const list = slot === "head" ? COUPLE_ACCESSORIES.map(a => Object.assign({ slot: "head" }, a)) : COUPLE_WEAR.filter(w => w.slot === slot);
@@ -1838,6 +1845,7 @@ function coupleWireWear(prefix, which) {
         el.src = coupleWearSrc(item);
         el.classList.toggle("is-hat", !!item.hat);      // head: brim on the outline
         el.classList.toggle("is-hang", !!item.hang);    // neck: hangs from the point instead of centring on it
+        el.classList.toggle("is-long", !!item.long);    // hand: a racket or club may stand taller
         el.hidden = false;
         el.style.visibility = "hidden";
     }

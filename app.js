@@ -793,7 +793,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Search input listeners for Wishlist and Visited tabs
     const wishSearch = document.getElementById("wishlist-search-input");
-    if (wishSearch) wishSearch.addEventListener("input", renderPlacesList);
+    if (wishSearch) wishSearch.addEventListener("input", () => { renderPlacesList(); wishHitsSchedule(); });
     const visitSearch = document.getElementById("visited-search-input");
     if (visitSearch) visitSearch.addEventListener("input", renderPlacesList);
 
@@ -3230,6 +3230,16 @@ const addHits = { q: "", hits: [], pick: 0, timer: null, seq: 0, more: false, ca
 async function addHitsSearch(q) {
     if (addHits.q === q) return addHits.hits;
     const seq = ++addHits.seq;
+    const hits = await lookupPlaceHits(q);
+    if (seq !== addHits.seq) return hits;   // a newer search started meanwhile
+    addHits.q = q; addHits.hits = hits.slice(0, 8); addHits.pick = addHits.hits.length ? 0 : -1; addHits.more = false;
+    addHitsApplyCategory();
+    addHitsRender();
+    return addHits.hits;
+}
+// Places matching a typed name or address, nearest first (shared by the add sheet and, since v474, the
+// wishlist tab's search box).
+async function lookupPlaceHits(q) {
     let hits = [];
     try {
         const loc = await getUserCurrentLocation();
@@ -3254,11 +3264,56 @@ async function addHitsSearch(q) {
             hits.sort((x, y) => x.km - y.km);
         }
     } catch (err) { console.warn("[Add place] lookup failed", err); }
-    if (seq !== addHits.seq) return hits;   // a newer search started meanwhile
-    addHits.q = q; addHits.hits = hits.slice(0, 8); addHits.pick = addHits.hits.length ? 0 : -1; addHits.more = false;
-    addHitsApplyCategory();
-    addHitsRender();
-    return addHits.hits;
+    return hits;
+}
+
+// v474: the wishlist search box also looks the words up on the map and lists the places under the
+// wishlist's own matches, each with a 💖 담기 button that opens the same name/date modal as the love
+// map search (openMapQuickSave → finalizeSaveMapSearchResultToWishlist).
+const wishHits = { q: "", hits: [], timer: null, seq: 0, more: false, loading: false };
+function wishHitsSchedule() {
+    const input = document.getElementById("wishlist-search-input");
+    const q = placeSearchName(input ? input.value : "");
+    clearTimeout(wishHits.timer);
+    if (q.length < 2) { wishHits.seq++; wishHits.q = ""; wishHits.hits = []; wishHits.loading = false; wishHitsRender(); return; }
+    if (q === wishHits.q && !wishHits.loading) { wishHitsRender(); return; }
+    wishHits.loading = true;
+    wishHitsRender();
+    wishHits.timer = setTimeout(async () => {
+        const seq = ++wishHits.seq;
+        const hits = await lookupPlaceHits(q);
+        if (seq !== wishHits.seq) return;
+        wishHits.q = q; wishHits.hits = hits.slice(0, 10); wishHits.more = false; wishHits.loading = false;
+        wishHitsRender();
+    }, 450);
+}
+async function wishHitsRender() {
+    const box = document.getElementById("wishlist-search-hits");
+    if (!box) return;
+    if (wishHits.loading) { box.innerHTML = `<div class="wl-sec"><span>📍 지도에서 찾는 중…</span></div>`; return; }
+    if (!wishHits.q) { box.innerHTML = ""; return; }
+    if (!wishHits.hits.length) {
+        box.innerHTML = `<div class="wl-sec"><span>📍 지도에서 찾은 곳</span></div><div class="add-hit-note">지도에서도 못 찾았어요 · ＋로 직접 담을 수 있어요</div>`;
+        return;
+    }
+    // Names already on the wishlist get a "담겨 있어요" tag (the same place on another date is still allowed).
+    const wished = new Set((await getPlaces())
+        .filter(p => p.isDeleted !== 1 && p.isVisited !== -1 && !(p.isVisited === 1 || p.isVisited === true || p.isVisited === "1" || p.isVisited === "true"))
+        .map(p => String(p.name || "").trim().toLowerCase()));
+    const rows = wishHits.more ? wishHits.hits : wishHits.hits.slice(0, 4);
+    box.innerHTML = `<div class="wl-sec"><span>📍 지도에서 찾은 곳 · 바로 담기</span><b>${wishHits.hits.length}</b></div>
+        <div class="wl-list card wl-hits">${rows.map(h => {
+            const [emoji] = placeCategoryLook(h.category);
+            const has = wished.has(String(h.name || "").trim().toLowerCase());
+            const enc = encodeURIComponent(JSON.stringify(h));
+            return `<div class="wl-hit">
+                <span class="wl-hit-ico">${emoji}</span>
+                <div class="wl-hit-txt"><b>${escapeHtml(h.name || "")}${has ? ` <em>담겨 있어요</em>` : ""}</b>
+                    <small>${escapeHtml([addHitsKm(h.km), h.address].filter(Boolean).join(" · "))}</small></div>
+                <button type="button" class="wl-hit-add" onclick="saveMapSearchResult(${jsArg(enc)})">💖 ${has ? "또 담기" : "담기"}</button>
+            </div>`;
+        }).join("")}</div>
+        ${rows.length < wishHits.hits.length ? `<button type="button" class="add-hit-more wl-hits-more" onclick="wishHits.more = true; wishHitsRender()">다른 곳 ${wishHits.hits.length - rows.length}개 더 보기</button>` : ""}`;
 }
 // The picked spot's Kakao category fills the 종류 chip, unless the person already chose one.
 function addHitsApplyCategory() {
@@ -5189,7 +5244,8 @@ async function renderPlacesList() {
         
         renderWishlistHero(wishlistPlaces);
         if (filteredWishlist.length === 0) {
-            wishlistContainer.innerHTML = `<div class="tab-empty">${searchVal ? "찾는 장소가 없어요 🔍" : "가고 싶은 데이트 스팟을 ＋로 담아 보세요 🌸"}</div>`;
+            wishlistContainer.innerHTML = `<div class="tab-empty">${!searchVal ? "가고 싶은 데이트 스팟을 ＋로 담아 보세요 🌸"
+                : placeSearchName(searchVal).length >= 2 ? "위시리스트에는 없어요 · 아래에서 바로 담을 수 있어요 👇" : "찾는 장소가 없어요 🔍"}</div>`;
         } else {
             // v438: one-line rows grouped by date; a row opens in place for memo + actions.
             const groups = [["upcoming", "다가오는 약속"], ["undated", "언젠가 가고 싶은 곳"], ["past", "날짜가 지났어요"]];
@@ -5202,6 +5258,7 @@ async function renderPlacesList() {
                 <div class="wl-sec"><span>${title}</span><b>${byGroup[k].length}</b></div>
                 <div class="wl-list card">${byGroup[k].map(wishRowHtml).join("")}</div>`).join("");
         }
+        if (wishHits.q) wishHitsRender();   // refresh the "담겨 있어요" tags after a save
     }
 
     // 2. Render Visited Tab

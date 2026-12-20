@@ -3,7 +3,7 @@
     python wear_preview.py <slot> <out.png>      (run from this folder; slot = head | neck | hand | side)
 
 Mirrors the CSS: the item box is `width` % of the pet box at the anchor point, height from the image's aspect,
-capped (neck 19 %, hand 30 %) with object-fit: contain, then translated by the slot's offset (hang items use their
+capped (neck 19 %, hand 30 %, long hand items 46 %) with object-fit: contain, then translated by the slot's offset (hang items use their
 own) and, for head / hand, rotated. Keep OFFSETS in step with style.css when either changes.
 """
 import json
@@ -18,7 +18,7 @@ FRAMES = ["stage-1.webp", "stage-3.webp", "face-idle.webp", "stage-5.webp", "wav
           "walk-4-1.webp", "sleep-4-0.webp"]
 # slot: (translate x %, translate y %, rotate deg, max height % of box)
 OFFSETS = {"head": (-50, -50, -14, None), "hat": (-50, -72, -14, None), "neck": (-50, -40, 0, 19), "hang": (-50, -4, 0, 19),
-           "hand": (-50, -86, 10, 30), "side": (-50, -100, 0, None)}
+           "hand": (-50, -86, 10, 30), "long": (-50, -86, 10, 46), "side": (-50, -100, 0, None)}
 
 
 def items(slot):
@@ -31,14 +31,14 @@ def items(slot):
     out = []
     for m in re.finditer(r'\{ id: "(\w+)", slot: "(\w+)"[^}]*\}', block):
         if m.group(2) == slot:
-            out.append(dict(id=m.group(1), slot=slot, hang="hang: true" in m.group(0)))
+            out.append(dict(id=m.group(1), slot=slot, hang="hang: true" in m.group(0), long="long: true" in m.group(0)))
     return out
 
 
 def place(canvas, item, anchor, stage_frame_key=None):
     path = f"{ROOT}/{'acc' if item['slot'] == 'head' else 'wear'}/{item['id']}.webp"
     im = Image.open(path).convert("RGBA")
-    tx, ty, rot, cap = OFFSETS["hang" if item.get("hang") else "hat" if item.get("hat") else item["slot"]]
+    tx, ty, rot, cap = OFFSETS["hang" if item.get("hang") else "hat" if item.get("hat") else "long" if item.get("long") else item["slot"]]
     bw = anchor[2] / 100 * BOX
     bh = bw * im.height / im.width
     if cap and bh > cap / 100 * BOX:

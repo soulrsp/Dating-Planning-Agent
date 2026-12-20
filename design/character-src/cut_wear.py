@@ -1,10 +1,11 @@
 r"""Cut the 꾸미기 neck / hand / side items (Qwen-Image stickers from E:\AI\work\gen_wear.py) to transparent WebP (v468).
 
-    python cut_wear.py        (run from this folder; the chosen seed per item is in PICK)
+    python cut_wear.py [ids]  (run from this folder; the chosen seed per item is in PICK; ids = only these)
 Writes ../../images/character/wear/<id>.webp, at most 220px on the long side. Head items stay in cut_acc.py.
 """
 import glob
 import os
+import sys
 
 import numpy as np
 from PIL import Image
@@ -13,10 +14,11 @@ import cut
 
 PICK = {k: 1 for k in ("bowtie clover bell pendant corsage starbadge medal lollipop coffee icecream bouquet letter "
                        "cotton lightstick gift teddy plant balloon cake snowman starballoon necktie whistle watergun sword airplane "
-                       "gamepad blocks car robot dino soccer rocket").split()}
+                       "gamepad blocks car robot dino soccer rocket racket golfclub tennisball golfball golfbag trophy").split()}
 PICK["necktie"] = 3
 OUT = "../../images/character/wear"
 NO_RIM = {"necktie"}
+ROT180 = {"golfclub"}  # drawn head-down (asked grip-down it grew a second head); held, the grip goes in the hand
 FLIP = {"watergun"}    # drawn facing the body; held in the right hand it should point away   # drawn as a sticker with a white border every time
 
 
@@ -36,7 +38,10 @@ def strip_rim(rgba):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     total = 0
+    only = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None   # e.g. racket,golfclub
     for key, seed in PICK.items():
+        if only and key not in only:
+            continue
         src = sorted(glob.glob(rf"E:\AI\outputs\wear\{key}_s{seed}_*.png"))
         if not src:
             print("missing", key)
@@ -45,6 +50,8 @@ if __name__ == "__main__":
         rgba = cut.keep_main(cut.to_rgba(a, cut.background_mask(a)), False)
         if key in NO_RIM:
             rgba = strip_rim(rgba)
+        if key in ROT180:
+            rgba = rgba[::-1, ::-1].copy()
         if key in FLIP:
             rgba = rgba[:, ::-1].copy()
         ys, xs = np.nonzero(rgba[..., 3] > 0)
