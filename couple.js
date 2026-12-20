@@ -782,9 +782,13 @@ function coupleAnimate(kind, opts = {}) {
     void wrap.offsetWidth; // restart the CSS animation
     clearTimeout(coupleOneShotTimer);
     clearInterval(coupleDanceFrameTimer);
+    coupleRallyStop("couple-pet");
     let ms = 1600;
     if (kind === "wave" && !coupleHasMotion("wave", stage)) kind = "jump"; // the egg / stages without art
-    if (kind === "jump") {
+    if (kind === "rally" && !coupleRallyReady("couple-pet", "main")) kind = "dance";
+    if (kind === "rally") {
+        ms = coupleRally("couple-pet", "main") || 1600;
+    } else if (kind === "jump") {
         wrap.classList.add("pet-jump");
         coupleSpawn(fx, ["✨", "💚"], 4, "fx-pop");
     } else if (kind === "wave") {
@@ -854,6 +858,116 @@ function coupleAnimate(kind, opts = {}) {
     }, ms);
 }
 
+// ── Racket rally (v476) ──────────────────────────────────────────────────────────────────────────
+// With the tennis racket in hand, a ball bounces on the strings five times and the racket flicks up at
+// every hit. The ball is the top ball of the side item's three-ball pile (tennisball-one.webp, cut from
+// tennisball.webp), drawn inside .couple-pet-body so it floats along with the body. If the tennis balls are
+// the side item, the ball hops up from the pile and goes back to it at the end; otherwise it drops in from
+// above and flies off.
+const COUPLE_RALLY_BALL = "images/character/wear/tennisball-one.webp";
+const COUPLE_HAND_REST = "translate(-50%, -86%) rotate(10deg)"; // style.css .couple-wear.is-hand
+const coupleRallies = {};
+function coupleRallyReady(prefix, which) {
+    const hand = document.getElementById(`${prefix}-w-hand`), wrap = document.getElementById(prefix);
+    const item = coupleWornFor(which).hand;
+    return !!(item && item.id === "racket" && hand && !hand.hidden && hand.style.visibility !== "hidden"
+        && hand.offsetHeight > 0 && wrap && wrap.dataset.state !== "sleepy" && !wrap.classList.contains("pet-spin"));
+}
+function coupleRallyStop(prefix) {
+    const r = coupleRallies[prefix];
+    if (!r) return;
+    delete coupleRallies[prefix];
+    r.timers.forEach(clearTimeout);
+    r.anims.forEach(a => { try { a.cancel(); } catch (_) { } });
+    r.ball.remove();
+}
+// Starts the rally on <prefix> ("couple-pet" | "couple-sib"); returns how long it takes, 0 if it can't.
+function coupleRally(prefix, which) {
+    coupleRallyStop(prefix);
+    if (!coupleRallyReady(prefix, which)) return 0;
+    const hand = document.getElementById(`${prefix}-w-hand`);
+    const body = hand.offsetParent;
+    if (!body || typeof hand.animate !== "function") return 0;
+    // Everything in the body's own (untransformed) pixels. The hand item's grip sits at its offset box's
+    // top-left (it is translated -50%/-86% around a 50% 86% origin), and the strings' centre is 54% of its
+    // height above the grip on the image, tilted 10° clockwise with it.
+    const W = hand.offsetWidth, H = hand.offsetHeight;
+    const face = { x: hand.offsetLeft + 0.094 * H, y: hand.offsetTop - 0.532 * H };
+    const size = Math.max(10, W * 0.34), rise = H * 0.8;
+    const ball = document.createElement("img");
+    ball.className = "couple-rally-ball";
+    ball.alt = "";
+    ball.src = COUPLE_RALLY_BALL;
+    Object.assign(ball.style, { width: `${size}px`, left: `${face.x - size / 2}px`, top: `${face.y - size * 0.8}px` });
+    body.appendChild(ball);
+    const side = document.getElementById(`${prefix}-w-side`);
+    const sideItem = coupleWornFor(which).side;
+    const useSide = side && !side.hidden && side.style.visibility !== "hidden" && sideItem && sideItem.id === "tennisball";
+    let from = null;
+    if (useSide) {
+        // The pile's top ball, in the body's pixels (the body may be mid-float: undo its scale).
+        const br = body.getBoundingClientRect(), sr = side.getBoundingClientRect();
+        const k = body.offsetWidth ? br.width / body.offsetWidth : 1;
+        from = { x: (sr.left + sr.width * 0.48 - br.left) / k - face.x, y: (sr.top + sr.height * 0.27 - br.top) / k - (face.y - size * 0.3) };
+    }
+    const r = coupleRallies[prefix] = { ball, anims: [], timers: [] };
+    const play = (el, frames, opts) => { const a = el.animate(frames, opts); r.anims.push(a); return a; };
+    const at = (ms, fn) => r.timers.push(setTimeout(() => { if (coupleRallies[prefix] === r) fn(); }, ms));
+    const flick = () => play(hand, [
+        { transform: COUPLE_HAND_REST },
+        { transform: "translate(-50%, -93%) rotate(-4deg)", offset: 0.35 },
+        { transform: COUPLE_HAND_REST }], { duration: 240, easing: "ease-out" });
+    const squash = "translate(0px, 0px) scale(1.25, 0.75)";
+    const INTRO = 480, HOP = 540, HITS = 5, OUTRO = 480;
+    // 1. in: hop up from the side spot, or drop in from above
+    if (from) {
+        play(ball, [
+            { transform: `translate(${from.x}px, ${from.y}px) scale(0.9)`, easing: "ease-out" },
+            { transform: `translate(${from.x / 2}px, ${Math.min(from.y, 0) - rise}px) rotate(160deg)`, offset: 0.5, easing: "ease-in" },
+            { transform: squash }], { duration: INTRO, fill: "forwards" });
+    } else {
+        play(ball, [
+            { transform: `translate(0px, ${-rise * 1.6}px)`, opacity: 0, easing: "ease-in" },
+            { transform: `translate(0px, ${-rise * 0.8}px)`, opacity: 1, offset: 0.4, easing: "ease-in" },
+            { transform: squash }], { duration: INTRO, fill: "forwards" });
+    }
+    // 2. bounce on the strings; the racket flicks up at each contact
+    for (let i = 0; i < HITS; i++) {
+        const t0 = INTRO + i * HOP;
+        at(t0, () => {
+            flick();
+            const spin = (i % 2 ? -1 : 1) * 180;
+            play(ball, [
+                { transform: squash, easing: "linear" },
+                { transform: "translate(0px, -2px) scale(1, 1)", offset: 0.1, easing: "ease-out" },
+                { transform: `translate(0px, ${-rise}px) rotate(${spin}deg)`, offset: 0.5, easing: "ease-in" },
+                { transform: `translate(0px, 0px) rotate(${spin * 2}deg)`, offset: 0.97 },
+                { transform: squash }], { duration: HOP, fill: "forwards" });
+        });
+    }
+    // 3. out: back to the side spot, or one big hit up and away
+    const tOut = INTRO + HITS * HOP;
+    at(tOut, () => {
+        flick();
+        if (from) {
+            play(ball, [
+                { transform: squash, easing: "ease-out" },
+                { transform: `translate(${from.x / 2}px, ${Math.min(from.y, 0) - rise}px) rotate(-160deg)`, offset: 0.5, easing: "ease-in" },
+                { transform: `translate(${from.x}px, ${from.y}px) scale(0.9)` }], { duration: OUTRO, fill: "forwards" });
+        } else {
+            play(ball, [
+                { transform: squash, opacity: 1, easing: "ease-out" },
+                { transform: `translate(${size * 0.6}px, ${-rise * 1.8}px) rotate(200deg)`, opacity: 0 }], { duration: OUTRO, fill: "forwards" });
+        }
+    });
+    at(tOut + OUTRO, () => {
+        coupleRallyStop(prefix);
+        const fx = document.getElementById(`${prefix}-fx`);
+        if (fx) coupleSpawn(fx, ["✨", "🎾", "💚"], 3, "fx-pop");
+    });
+    return tOut + OUTRO + 150;
+}
+
 // ── Sleeping: breathe slowly between the two sleep poses while the state is sleepy ────────────────────
 let coupleSleepTimer = null;
 function coupleSleepLoop() {
@@ -870,10 +984,13 @@ function coupleSleepLoop() {
     }, COUPLE_MOTIONS.sleep.ms);
 }
 
-// ── Dancing now and then ─────────────────────────────────────────────────────────────────────────
-// Every 3–5 minutes while the card is on screen (2–3 when the partner is online too, or on a happy day,
-// both answered). Never while sleepy. Once per day per device it does a party dance the first time the
-// card shows a happy day. Three quick taps make it dance too.
+// ── Moving now and then ──────────────────────────────────────────────────────────────────────────
+// Every 30 seconds while the card is on screen (v476; it was 3–5 minutes) the character does something:
+// a rally when it holds the racket, else a dance or now and then a walk. Never while sleepy. With the card
+// folded, the little 명똑똑 in the dashboard row hops instead. The first time this page shows it (and after
+// 10+ minutes away) it moves right away (coupleMaybeArrive). Once per day per device it does a party dance
+// the first time the card shows a happy day. Three quick taps make it dance too.
+const COUPLE_IDLE_EVERY = 30000;
 let coupleDanceTimer = null;
 function coupleCanDance() {
     const { wrap } = couplePetEls();
@@ -887,21 +1004,52 @@ function coupleDanceIsParty() {
     const other = couple.me ? coupleOther(couple.me) : null;
     return (wrap && wrap.dataset.state === "happy") || coupleIsOnline(other);
 }
+// One of the everyday motions, picked by what it can do right now.
+function coupleIdleMotion() {
+    const { wrap } = couplePetEls();
+    if (!wrap) return;
+    const r = Math.random();
+    if (coupleRallyReady("couple-pet", "main") && r < 0.5) coupleAnimate("rally");
+    else if (coupleHasMotion("walk", Number(wrap.dataset.stage)) && r < 0.75) coupleAnimate("walk");
+    else coupleAnimate("dance", { party: coupleDanceIsParty() });
+}
+// The folded card's stand-in: the small sprite in the dashboard row gives a hop.
+function coupleMiniHop() {
+    const pet = document.querySelector("#couple-mini .cm-pet");
+    if (!pet || !pet.offsetParent || document.visibilityState !== "visible") return false;
+    pet.classList.remove("cm-hop");
+    void pet.offsetWidth;
+    pet.classList.add("cm-hop");
+    setTimeout(() => pet.classList.remove("cm-hop"), 1300);
+    return true;
+}
 function coupleScheduleDance() {
     if (coupleDanceTimer) return; // one timer; renders don't reset it
-    const party = coupleDanceIsParty();
-    const wait = party ? 120000 + Math.random() * 60000 : 180000 + Math.random() * 120000;
     coupleDanceTimer = setTimeout(() => {
         coupleDanceTimer = null;
-        if (coupleCanDance()) {
-            const { wrap } = couplePetEls();
-            // About one time in three, from baby up, it goes for a little walk instead (v458).
-            if (wrap && coupleHasMotion("walk", Number(wrap.dataset.stage)) && Math.random() < 0.35) coupleAnimate("walk");
-            else coupleAnimate("dance", { party: coupleDanceIsParty() });
-        }
+        const card = document.getElementById("couple-card");
+        if (coupleCanDance()) coupleIdleMotion();
+        else if (card && card.classList.contains("hidden")) coupleMiniHop();
         coupleScheduleDance();
-    }, wait);
+    }, COUPLE_IDLE_EVERY);
 }
+// Arriving: on the first render of this page, and on coming back after 10+ minutes, move straight away.
+// The daily wave hello and the happy-day party dance go first when they are due (they fire earlier).
+let coupleArrived = false, coupleHiddenAt = 0;
+function coupleMaybeArrive() {
+    if (coupleArrived) return;
+    const card = document.getElementById("couple-card");
+    if (!card || !couple.me) return;
+    coupleArrived = true;
+    setTimeout(() => {
+        if (card.classList.contains("hidden")) coupleMiniHop();
+        else if (coupleCanDance()) coupleIdleMotion();
+    }, 1600);
+}
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { coupleHiddenAt = Date.now(); return; }
+    if (coupleHiddenAt && Date.now() - coupleHiddenAt > 600000) { coupleArrived = false; coupleMaybeArrive(); }
+});
 function coupleMaybeHappyDance() {
     const { wrap } = couplePetEls();
     if (!wrap || wrap.dataset.state !== "happy") return;
@@ -1663,9 +1811,14 @@ function coupleSibAnimate(kind) {
     void wrap.offsetWidth;
     clearTimeout(coupleSibTimer);
     clearInterval(coupleSibFrameTimer);
+    coupleRallyStop("couple-sib");
+    // A rally: the sibling joins in if it holds the racket too, otherwise it waves along.
+    if (kind === "rally") kind = coupleRallyReady("couple-sib", "sib") ? "rally" : "wave";
     const motion = { love: "love", wave: "wave", jump: "wave", dance: "dance", walk: "walk" }[kind];
     let ms = 1600;
-    if (motion && coupleHasMotion(motion, stage)) {
+    if (kind === "rally") {
+        ms = coupleRally("couple-sib", "sib") || 1600;
+    } else if (motion && coupleHasMotion(motion, stage)) {
         const m = COUPLE_MOTIONS[motion];
         wrap.classList.add(...({ love: ["pet-love"], wave: ["pet-wave"], dance: ["pet-dance", "dance-frames"], walk: ["pet-walk"] }[motion]));
         const loops = motion === "dance" ? 2 : motion === "walk" ? Math.ceil(4200 / (m.seq.length * m.ms)) : 1;
@@ -1741,6 +1894,7 @@ function coupleWireSpin(wrapId, imgId, sib) {
             clearTimeout(settleTimer);
             // Take the sprite over from whatever was playing.
             wrap.classList.remove(...COUPLE_ONESHOT_CLASSES);
+            coupleRallyStop(sib ? "couple-sib" : "couple-pet");
             if (sib) { clearTimeout(coupleSibTimer); clearInterval(coupleSibFrameTimer); }
             else { clearTimeout(coupleOneShotTimer); clearInterval(coupleDanceFrameTimer); coupleOneShotUntil = Date.now() + 600000; }
             wrap.classList.add("pet-spin");
@@ -2071,6 +2225,8 @@ window.coupleToggleCard = function() {
         coupleMaybeGreet();
         coupleMaybeShowPartnerTalk();
         coupleSibCelebrate();
+        // Opening the card: it moves for you (unless the wave / party dance above got there first).
+        setTimeout(() => { if (coupleCanDance()) coupleIdleMotion(); }, 1700);
     }
 };
 
@@ -2137,6 +2293,7 @@ function coupleRender() {
     coupleMaybeGreet();
     coupleMaybeShowPartnerTalk();
     coupleWireWear("couple-pet", "main");
+    coupleMaybeArrive();
     coupleWireWear("couple-sib", "sib");
     coupleWireSpin("couple-pet", "couple-pet-img", false);
     coupleWireSpin("couple-sib", "couple-sib-img", true);

@@ -3438,6 +3438,9 @@ body {
 .couple-pet img.couple-acc.is-hat { transform: translate(-50%, -72%) rotate(-14deg); }
 .couple-pet img.couple-wear.is-hand { max-height: 30%; transform: translate(-50%, -86%) rotate(10deg); transform-origin: 50% 86%; }
 .couple-pet img.couple-wear.is-hand.is-long { max-height: 46%; }
+.couple-pet img.couple-rally-ball { position: absolute; height: auto; transform-origin: 50% 100%; z-index: 3;
+    filter: drop-shadow(0 1px 1px rgba(90, 60, 40, 0.25)); }
+.couple-pet.pet-spin img.couple-rally-ball { display: none; }
 .couple-pet img.couple-wear.is-side { transform: translate(-50%, -100%); pointer-events: none; }
 .couple-pet.pet-evolve img.couple-wear, .couple-pet.pet-egg img.couple-wear { display: none; }
 /* v468: drag sideways to turn it around (couple.js coupleWireSpin); vertical drags still scroll the page */
@@ -4476,3 +4479,13 @@ textarea.add-input { resize: none; }
 .couple-earn li b { color: #4F7A2A; font-size: 0.8rem; }
 .couple-earn p { margin: 0.3rem 0 0.55rem; font-size: 0.7rem; color: #A08890; line-height: 1.45; }
 .couple-closet-item .cc-none { width: 52px; height: 52px; display: grid; place-items: center; font-size: 1.4rem; color: #C9B5BC; }
+/* v476: the folded card's little 명똑똑 hops now and then (couple.js coupleMiniHop) */
+.cm-pet.cm-hop { animation: cm-hop 1.2s cubic-bezier(.3,.7,.4,1); transform-origin: 50% 100%; }
+@keyframes cm-hop {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    12% { transform: translateY(0) scale(1.12, 0.86); }
+    32% { transform: translateY(-34%) scale(0.94, 1.08); }
+    52% { transform: translateY(0) scale(1.1, 0.9); }
+    66% { transform: translateY(-14%) scale(1, 1); }
+    80% { transform: translateY(0) scale(1.04, 0.96); }
+}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aura-date-planner-v20261220_v475';
+const CACHE_NAME = 'aura-date-planner-v20261221_v476';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();

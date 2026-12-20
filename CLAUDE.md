@@ -332,9 +332,16 @@ the way the CSS does. Hand items marked `long` (racket, golf club; v475) may sta
   first-earned time is stored (`couple/badges/{id}`). `coupleCheckBadges()` runs inside `coupleRender()`,
   so when testing with faked in-memory answers, stub it first or it writes real badges.
 - Motions are CSS animations on the existing sprites, fired by `coupleAnimate(kind)` (jump, love, bloom,
-  squish, dance). Dancing (v416) has no extra art: `coupleScheduleDance()` runs one timer (3–5 min, 2–3 on a
-  happy day or with the partner online) that renders never reset, skips while sleepy or the card is closed,
-  plus a once-a-day party dance on a happy day (`aura_couple_dance_{room}`) and three quick taps.
+  squish, dance). Dancing (v416) has no extra art: `coupleScheduleDance()` runs one timer (every 30 s since
+  v476, `COUPLE_IDLE_EVERY`) that renders never reset and that picks via `coupleIdleMotion()` (rally / walk / dance);
+  it skips while sleepy, and with the card folded the dashboard row's small sprite hops instead (`coupleMiniHop`).
+  `coupleMaybeArrive()` moves it once right after the page opens (and after 10+ minutes in the background), and
+  opening the card does too. Plus a once-a-day party dance on a happy day (`aura_couple_dance_{room}`) and three quick taps.
+  **Racket rally (v476):** with the racket in hand, `coupleRally(prefix, which)` bounces `wear/tennisball-one.webp`
+  (the top ball cut from the side item's pile) on the strings with Web Animations inside `.couple-pet-body` and flicks the
+  racket at each hit; with the tennis balls as the side item it hops up from the pile and back. The strings' centre is
+  computed from the hand item's offset box (grip at its top-left, 54% of its height up, tilted 10°), so it follows every
+  anchor. `coupleRallyStop` cancels it (any other motion, a spin). No new art.
   From baby up the dance flips through drawn poses (v417): `images/character/dance-<stage>-0..3.webp`
   (lean left, crouch, lean right, jump), cut from the ChatGPT sheets `design/character-src/dance-<stage>.webp`
   by `cut_dance.py`, which scales them to the stage sprite, keeps the jump's lift, pulls the paler greens to
