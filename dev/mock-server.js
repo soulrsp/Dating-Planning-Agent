@@ -14,6 +14,9 @@
 //
 // Partners: http://localhost:8124 signs in as partner A, http://127.0.0.1:8124 as partner B. They are
 // different origins, so each keeps its own localStorage / IndexedDB, like two phones. ?as=A|B overrides.
+//
+// POST /__mock/expire?token=<t> makes every request carrying that ID token fail with 401, like a phone that
+// comes back after the token ran out (the demo account's token is "demo-token"). /__mock/reset undoes it.
 
 const http = require("http");
 const fs = require("fs");
@@ -159,6 +162,9 @@ function readBody(req) {
     });
 }
 
+// Tokens that POST /__mock/expire?token=<t> marked as expired: requests carrying one get Firebase's 401.
+const expiredTokens = new Set();
+
 async function handleDb(req, res, dbPath, q) {
     const parts = splitPath(dbPath.replace(/\.json$/, ""));
     const silent = q.get("print") === "silent";
@@ -168,6 +174,11 @@ async function handleDb(req, res, dbPath, q) {
         res.end(JSON.stringify(value === undefined ? null : value));
     };
     const label = "/" + parts.join("/");
+    if (expiredTokens.has(q.get("auth"))) {
+        res.writeHead(401, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end('{"error":"Auth token is expired"}');
+        return;
+    }
     try {
         if (req.method === "GET") return send(200, queryView(getAt(parts), q));
         const raw = await readBody(req);
@@ -227,7 +238,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/__mock/reset" && req.method === "POST") {
         data = loadSeed();
+        expiredTokens.clear();
         console.log("[mock] reset to dev/seed.json");
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end('{"ok":true}');
+        return;
+    }
+    if (url.pathname === "/__mock/expire" && req.method === "POST") {
+        expiredTokens.add(url.searchParams.get("token"));
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end('{"ok":true}');
         return;

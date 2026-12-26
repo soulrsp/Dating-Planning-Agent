@@ -590,12 +590,48 @@ window.auraSetPassword = async function() {
 // Every Firebase Realtime Database REST call in this file must carry the signed-in user's ID token
 // so the database security rules (auth.token.email in the allowlist) authorize it. Patching fetch()
 // here — rather than touching every one of the ~20 call sites below — keeps them all working as-is.
+//
+// The token lives one hour and the SDK renews it from a single ~55-minute timer, which stands still
+// while the phone sleeps or the app is in the background. Reusing the string saved at sign-in therefore
+// sent an expired token after coming back, and every read and write failed with 401 (seen as "couldn't
+// check the cloud's photos" when saving photos). So ask the SDK for the token on each request: it answers
+// from memory while the token is good and renews it first when it isn't. A 401 anyway (a phone whose clock
+// is off) gets one forced renewal and one retry; at most one forced renewal a minute, because a room this
+// account may not open also answers 401.
 (function patchFetchForAuth() {
     const nativeFetch = window.fetch.bind(window);
+    let forcedRenewal = null, forcedAt = 0;
+
+    async function freshToken(force) {
+        const user = firebase.auth().currentUser;
+        if (!user) return currentIdToken;
+        try {
+            currentIdToken = await user.getIdToken(!!force) || currentIdToken;
+        } catch (e) {
+            console.warn("[Auth] Could not renew the sign-in token:", e.code || e.message);
+        }
+        return currentIdToken;
+    }
+    function renewToken() {
+        if (!forcedRenewal || Date.now() - forcedAt > 60000) {
+            forcedAt = Date.now();
+            forcedRenewal = freshToken(true);
+        }
+        return forcedRenewal;
+    }
+    async function fetchWithToken(url, opts) {
+        const send = token => nativeFetch(url + (url.includes("?") ? "&" : "?") + "auth=" + encodeURIComponent(token), opts);
+        const token = await freshToken(false);
+        const response = await send(token);
+        if (response.status !== 401) return response;
+        const renewed = await renewToken();
+        return renewed && renewed !== token ? send(renewed) : response;
+    }
+
     window.fetch = function(url, opts) {
         // Match "<origin>/" exactly, so a look-alike host such as "<origin>.evil.com" never gets the token.
         if (typeof url === "string" && url.startsWith(getFirebaseDbUrl() + "/") && currentIdToken) {
-            url += (url.includes("?") ? "&" : "?") + "auth=" + encodeURIComponent(currentIdToken);
+            return fetchWithToken(url, opts);
         }
         return nativeFetch(url, opts);
     };
@@ -6745,13 +6781,20 @@ async function photoBaselineProblem(place) {
         return "사진을 아직 내려받는 중이에요. 다 받은 뒤에 다시 시도해주세요. (그대로 저장하면 클라우드의 사진이 사라질 수 있어요)";
     }
     let remoteTs;
-    try {
-        remoteTs = await fetchJsonWithTimeout(
-            `${getFirebaseDbUrl()}/aura-rooms/${encodeURIComponent(syncRoomId)}/photoVersions/${encodeURIComponent(placeNameKey(place.name))}.json?t=${Date.now()}`,
-            15000
-        );
-    } catch (e) {
-        return "클라우드의 사진 상태를 확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.";
+    for (let attempt = 1; ; attempt++) {
+        try {
+            remoteTs = await fetchJsonWithTimeout(
+                `${getFirebaseDbUrl()}/aura-rooms/${encodeURIComponent(syncRoomId)}/photoVersions/${encodeURIComponent(placeNameKey(place.name))}.json?t=${Date.now()}`,
+                15000
+            );
+            break;
+        } catch (e) {
+            console.warn(`[Photo Sync] Version check failed (attempt ${attempt}):`, e.message);
+            const status = (/^HTTP (\d+)/.exec(e.message || "") || [])[1];
+            if (status === "401") return "로그인이 만료돼서 사진을 저장하지 못했어요. 앱을 완전히 닫았다가 다시 열고 시도해주세요.";
+            if (status && status < "500") return `클라우드가 사진 확인을 거절했어요 (오류 ${status}). 장소 이름에 # $ [ ] 기호가 있으면 빼고 다시 시도해주세요.`;
+            if (attempt >= 2) return "클라우드의 사진 상태를 확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해주세요.";
+        }
     }
     if (!remoteTs) return null;                       // the cloud has no photos for this place yet
     if (place.photoVersion === remoteTs) return null; // this device's list is exactly the cloud's

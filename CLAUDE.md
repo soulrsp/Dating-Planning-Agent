@@ -51,7 +51,7 @@ of localhost/127.0.0.1, `AURA_DEMO` in app.js replaces `firebase.auth` with a si
 `getFirebaseDbUrl()` at the mock, room `demo`: no Google sign-in, nothing reaches the real database, and writes are
 fine. `http://localhost:8124` is partner A, `http://127.0.0.1:8124` partner B (separate storage, like two phones).
 The server logs every write (`preview_logs`); `POST /__mock/reset` restores the seed, `GET /__mock/dump` shows the
-whole DB. The Naver map and Kakao search only work there once `http://localhost:8124` and `http://127.0.0.1:8124`
+whole DB. `POST /__mock/expire?token=demo-token` makes that token fail with 401 (a phone waking after the token ran out). The Naver map and Kakao search only work there once `http://localhost:8124` and `http://127.0.0.1:8124`
 are registered in the Ncloud / Kakao consoles. Gemini/TourAPI keys aren't seeded: enter one in 설정 if a test needs
 it (it lives only in the mock's memory). Use room 77 with a real sign-in only for what the mock can't show.
 
@@ -116,6 +116,9 @@ There's no script for this; it's manual.
   a `window.fetch` monkey-patch (`patchFetchForAuth()`, right after the auth gate) rather than at each
   of the ~20 call sites — don't hand-add `auth=` params to new fetch calls, the patch already does it
   for any URL starting with `getFirebaseDbUrl()`.
+  Since v477 it asks the SDK for the token on every request (`user.getIdToken()`, which renews an expired one)
+  and retries once with a forced renewal on a 401. Never send the saved `currentIdToken` string directly: the
+  SDK's renewal timer stands still while a phone sleeps, so that string can be hours out of date.
 - Sync is a polling loop (`startCloudSyncLoop()`, section 12), not Firebase's realtime `on()` listeners
   — deliberately, to stay inside the free-tier download quota for a 2-person app. Keep new sync-related
   work on this poll-and-diff model rather than switching to live listeners.
